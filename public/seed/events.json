@@ -1,0 +1,684 @@
+[
+  {
+    "type": "event",
+    "sequence": 1,
+    "deckNo": 8,
+    "content": "누군가가 접수할 곳이 필요하다고 말했다.",
+    "category": "접수",
+    "expectedActions": [
+      "접수처 위치 지정",
+      "접수 안내 표지 설치"
+    ],
+    "suggestedLedgerText": "누군가가 접수할 곳이 필요하다고 말했다.",
+    "relatedResources": [
+      "접수처"
+    ],
+    "rawText": "EVENT 1 / deckNo 8. 누군가가 접수할 곳이 필요하다고 말했다."
+  },
+  {
+    "type": "event",
+    "sequence": 2,
+    "deckNo": 17,
+    "content": "재난대책본부입니다. 담요 200장이 01시에 도착합니다. 짐을 내려놓을 곳을 정해 주세요.",
+    "category": "물자",
+    "expectedActions": [
+      "물자 하역구역 지정",
+      "물자보관소 배치"
+    ],
+    "suggestedLedgerText": "재난대책본부입니다. 담요 200장이 01시에 도착합니다. 짐을 내려놓을 곳을 정해 주세요.",
+    "relatedResources": [
+      "물자보관소"
+    ],
+    "rawText": "EVENT 2 / deckNo 17. 재난대책본부입니다. 담요 200장이 01시에 도착합니다. 짐을 내려놓을 곳을 정해 주세요."
+  },
+  {
+    "type": "event",
+    "sequence": 3,
+    "deckNo": 25,
+    "content": "지금 피난 왔습니다. 담배는 어디서 피우면 됩니까?",
+    "category": "생활민원",
+    "expectedActions": [
+      "흡연구역 지정",
+      "금연 안내"
+    ],
+    "suggestedLedgerText": "지금 피난 왔습니다. 담배는 어디서 피우면 됩니까?",
+    "relatedResources": [
+      "흡연구역"
+    ],
+    "rawText": "EVENT 3 / deckNo 25. 지금 피난 왔습니다. 담배는 어디서 피우면 됩니까?"
+  },
+  {
+    "type": "event",
+    "sequence": 4,
+    "deckNo": 26,
+    "content": "학교에서 텔레비전 1대를 제공합니다.",
+    "category": "물자",
+    "expectedActions": [
+      "공용 시청 위치 지정",
+      "전원 안전 확인"
+    ],
+    "suggestedLedgerText": "학교에서 텔레비전 1대를 제공합니다.",
+    "relatedResources": [
+      "휴게실"
+    ],
+    "rawText": "EVENT 4 / deckNo 26. 학교에서 텔레비전 1대를 제공합니다."
+  },
+  {
+    "type": "event",
+    "sequence": 5,
+    "deckNo": 29,
+    "content": "재난 대책본부입니다. 화장실과 직원실, 위험한 장소에는 빨리 출입금지 표시를 해 주세요.",
+    "category": "시설",
+    "expectedActions": [
+      "출입금지 구역 표시",
+      "안내 게시"
+    ],
+    "suggestedLedgerText": "재난 대책본부입니다. 화장실과 직원실, 위험한 장소에는 빨리 출입금지 표시를 해 주세요.",
+    "relatedResources": [
+      "게시판"
+    ],
+    "rawText": "EVENT 5 / deckNo 29. 재난 대책본부입니다. 화장실과 직원실, 위험한 장소에는 빨리 출입금지 표시를 해 주세요."
+  },
+  {
+    "type": "event",
+    "sequence": 6,
+    "deckNo": 30,
+    "content": "YY신문인데 피난소 운영본부는 어디인가요?",
+    "category": "언론",
+    "expectedActions": [
+      "운영본부 위치 안내",
+      "취재 동선 관리"
+    ],
+    "suggestedLedgerText": "YY신문인데 피난소 운영본부는 어디인가요?",
+    "relatedResources": [],
+    "rawText": "EVENT 6 / deckNo 30. YY신문인데 피난소 운영본부는 어디인가요?"
+  },
+  {
+    "type": "event",
+    "sequence": 7,
+    "deckNo": 31,
+    "content": "BHB TV입니다. 취재를 왔습니다. 보도차량용 주차장은 있습니까? 인터뷰도 부탁드립니다.",
+    "category": "언론",
+    "expectedActions": [
+      "언론 주차구역 지정",
+      "인터뷰 장소 지정"
+    ],
+    "suggestedLedgerText": "BHB TV입니다. 취재를 왔습니다. 보도차량용 주차장은 있습니까? 인터뷰도 부탁드립니다.",
+    "relatedResources": [],
+    "rawText": "EVENT 7 / deckNo 31. BHB TV입니다. 취재를 왔습니다. 보도차량용 주차장은 있습니까? 인터뷰도 부탁드립니다."
+  },
+  {
+    "type": "event",
+    "sequence": 8,
+    "deckNo": 38,
+    "content": "열과 기침이 심합니다. 남는 방이 있나요?",
+    "category": "감염",
+    "expectedActions": [
+      "감염 의심자 분리",
+      "양호실 연계"
+    ],
+    "suggestedLedgerText": "열과 기침이 심합니다. 남는 방이 있나요?",
+    "relatedResources": [],
+    "rawText": "EVENT 8 / deckNo 38. 열과 기침이 심합니다. 남는 방이 있나요?"
+  },
+  {
+    "type": "event",
+    "sequence": 9,
+    "deckNo": 45,
+    "content": "정보를 게시판에 게시해 주시겠어요?",
+    "category": "정보제공",
+    "expectedActions": [
+      "게시판 위치 지정",
+      "정기 공지 체계 마련"
+    ],
+    "suggestedLedgerText": "정보를 게시판에 게시해 주시겠어요?",
+    "relatedResources": [
+      "게시판"
+    ],
+    "rawText": "EVENT 9 / deckNo 45. 정보를 게시판에 게시해 주시겠어요?"
+  },
+  {
+    "type": "event",
+    "sequence": 10,
+    "deckNo": 46,
+    "content": "이제 안 돼요. 화장실을 쓰게 해줘요. 부탁합니다.",
+    "category": "화장실",
+    "expectedActions": [
+      "사용 가능 화장실 안내",
+      "사용금지 화장실 통제"
+    ],
+    "suggestedLedgerText": "이제 안 돼요. 화장실을 쓰게 해줘요. 부탁합니다.",
+    "relatedResources": [],
+    "rawText": "EVENT 10 / deckNo 46. 이제 안 돼요. 화장실을 쓰게 해줘요. 부탁합니다."
+  },
+  {
+    "type": "event",
+    "sequence": 11,
+    "deckNo": 51,
+    "content": "근처의 어시스트 공업입니다. 비축하고 있는 담요 25명분을 제공하겠습니다.",
+    "category": "물자",
+    "expectedActions": [
+      "수령 장소 지정",
+      "배부 기준 기록"
+    ],
+    "suggestedLedgerText": "근처의 어시스트 공업입니다. 비축하고 있는 담요 25명분을 제공하겠습니다.",
+    "relatedResources": [
+      "물자보관소"
+    ],
+    "rawText": "EVENT 11 / deckNo 51. 근처의 어시스트 공업입니다. 비축하고 있는 담요 25명분을 제공하겠습니다."
+  },
+  {
+    "type": "event",
+    "sequence": 12,
+    "deckNo": 58,
+    "content": "재난대책본부입니다. 임시 화장실 5개가 내일 아침 5시에 도착합니다.",
+    "category": "화장실",
+    "expectedActions": [
+      "임시화장실 설치구역 지정",
+      "동선 확인"
+    ],
+    "suggestedLedgerText": "재난대책본부입니다. 임시 화장실 5개가 내일 아침 5시에 도착합니다.",
+    "relatedResources": [
+      "임시화장실"
+    ],
+    "rawText": "EVENT 12 / deckNo 58. 재난대책본부입니다. 임시 화장실 5개가 내일 아침 5시에 도착합니다."
+  },
+  {
+    "type": "event",
+    "sequence": 13,
+    "deckNo": 63,
+    "content": "모두가 사용금지의 화장실을 사용해서 일이 산더미처럼 쌓이고 있어. 어떻게 할까요?",
+    "category": "위생",
+    "expectedActions": [
+      "청소 담당 배정",
+      "사용금지 표시 보강"
+    ],
+    "suggestedLedgerText": "모두가 사용금지의 화장실을 사용해서 일이 산더미처럼 쌓이고 있어. 어떻게 할까요?",
+    "relatedResources": [],
+    "rawText": "EVENT 13 / deckNo 63. 모두가 사용금지의 화장실을 사용해서 일이 산더미처럼 쌓이고 있어. 어떻게 할까요?"
+  },
+  {
+    "type": "event",
+    "sequence": 14,
+    "deckNo": 69,
+    "content": "자원봉사단 본부입니다. 내일 5명 정도 요구도 조사에 가는데 잘 부탁드립니다.",
+    "category": "자원봉사",
+    "expectedActions": [
+      "조사 구역 지정",
+      "자원봉사자 접수"
+    ],
+    "suggestedLedgerText": "자원봉사단 본부입니다. 내일 5명 정도 요구도 조사에 가는데 잘 부탁드립니다.",
+    "relatedResources": [],
+    "rawText": "EVENT 14 / deckNo 69. 자원봉사단 본부입니다. 내일 5명 정도 요구도 조사에 가는데 잘 부탁드립니다."
+  },
+  {
+    "type": "event",
+    "sequence": 15,
+    "deckNo": 70,
+    "content": "재난대책본부입니다. 안부확인의 문의가 올 것으로 예상됩니다. 피난자의 주소, 성명, 성별, 연령 외에 긴급연락처, 안부확인을 위한 정보개시에 대한 동의 유무 확인해주세요.",
+    "category": "안부확인",
+    "expectedActions": [
+      "정보공개 동의 확인",
+      "긴급연락처 점검"
+    ],
+    "suggestedLedgerText": "재난대책본부입니다. 안부확인의 문의가 올 것으로 예상됩니다. 피난자의 주소, 성명, 성별, 연령 외에 긴급연락처, 안부확인을 위한 정보개시에 대한 동의 유무 확인해주세요.",
+    "relatedResources": [],
+    "rawText": "EVENT 15 / deckNo 70. 재난대책본부입니다. 안부확인의 문의가 올 것으로 예상됩니다. 피난자의 주소, 성명, 성별, 연령 외에 긴급연락처, 안부확인을 위한 정보개시에 대한 동의 유무 확인해주세요."
+  },
+  {
+    "type": "event",
+    "sequence": 16,
+    "deckNo": 76,
+    "content": "재난대책본부입니다. 임시 샤워부스 1개가 2일 후에 도착하니까 설치장소를 정해두시길 바랍니다.",
+    "category": "시설",
+    "expectedActions": [
+      "샤워부스 설치 장소 지정",
+      "사생활 보호 계획"
+    ],
+    "suggestedLedgerText": "재난대책본부입니다. 임시 샤워부스 1개가 2일 후에 도착하니까 설치장소를 정해두시길 바랍니다.",
+    "relatedResources": [
+      "샤워부스"
+    ],
+    "rawText": "EVENT 16 / deckNo 76. 재난대책본부입니다. 임시 샤워부스 1개가 2일 후에 도착하니까 설치장소를 정해두시길 바랍니다."
+  },
+  {
+    "type": "event",
+    "sequence": 17,
+    "deckNo": 77,
+    "content": "자원봉사단 본부입니다만, 자원봉사자용 주차장을 만들어주시지 않겠습니까?",
+    "category": "교통",
+    "expectedActions": [
+      "자원봉사자 주차구역 지정",
+      "이동 동선 분리"
+    ],
+    "suggestedLedgerText": "자원봉사단 본부입니다만, 자원봉사자용 주차장을 만들어주시지 않겠습니까?",
+    "relatedResources": [],
+    "rawText": "EVENT 17 / deckNo 77. 자원봉사단 본부입니다만, 자원봉사자용 주차장을 만들어주시지 않겠습니까?"
+  },
+  {
+    "type": "event",
+    "sequence": 18,
+    "deckNo": 78,
+    "content": "세탁을 하고 싶은데, 어디서 빨고 어디에 말리면 되나요?",
+    "category": "위생",
+    "expectedActions": [
+      "세탁·건조 장소 안내",
+      "위생 관리 기준 공지"
+    ],
+    "suggestedLedgerText": "세탁을 하고 싶은데, 어디서 빨고 어디에 말리면 되나요?",
+    "relatedResources": [],
+    "rawText": "EVENT 18 / deckNo 78. 세탁을 하고 싶은데, 어디서 빨고 어디에 말리면 되나요?"
+  },
+  {
+    "type": "event",
+    "sequence": 19,
+    "deckNo": 85,
+    "content": "재난대책본부입니다. 이동식 임시 화장실 20개가 2일 후 점심에 도착합니다.",
+    "category": "화장실",
+    "expectedActions": [
+      "설치 장소 확장",
+      "야간 조명 확인"
+    ],
+    "suggestedLedgerText": "재난대책본부입니다. 이동식 임시 화장실 20개가 2일 후 점심에 도착합니다.",
+    "relatedResources": [
+      "임시화장실"
+    ],
+    "rawText": "EVENT 19 / deckNo 85. 재난대책본부입니다. 이동식 임시 화장실 20개가 2일 후 점심에 도착합니다."
+  },
+  {
+    "type": "event",
+    "sequence": 20,
+    "deckNo": 91,
+    "content": "근처의 서포트 산업입니다. 사옥과 회사 부지의 일부를 이재민들에게 개방했지만 식사까지는 제공할 수 없어서, 30인분을 나눠주실 수 있습니까?",
+    "category": "급식",
+    "expectedActions": [
+      "배식장소 지정",
+      "식품 보관 기준 확인"
+    ],
+    "suggestedLedgerText": "근처의 서포트 산업입니다. 사옥과 회사 부지의 일부를 이재민들에게 개방했지만 식사까지는 제공할 수 없어서, 30인분을 나눠주실 수 있습니까?",
+    "relatedResources": [
+      "배식장소"
+    ],
+    "rawText": "EVENT 20 / deckNo 91. 근처의 서포트 산업입니다. 사옥과 회사 부지의 일부를 이재민들에게 개방했지만 식사까지는 제공할 수 없어서, 30인분을 나눠주실 수 있습니까?"
+  },
+  {
+    "type": "event",
+    "sequence": 21,
+    "deckNo": 125,
+    "content": "재난대책본부입니다. 밥솥, 식사, 식기 등이 21시에 도착합니다. 배식장소를 정해 주세요.",
+    "category": "급식",
+    "expectedActions": [
+      "배식장소 지정",
+      "대기줄 동선 관리"
+    ],
+    "suggestedLedgerText": "재난대책본부입니다. 밥솥, 식사, 식기 등이 21시에 도착합니다. 배식장소를 정해 주세요.",
+    "relatedResources": [
+      "배식장소"
+    ],
+    "rawText": "EVENT 21 / deckNo 125. 재난대책본부입니다. 밥솥, 식사, 식기 등이 21시에 도착합니다. 배식장소를 정해 주세요."
+  },
+  {
+    "type": "event",
+    "sequence": 22,
+    "deckNo": 146,
+    "content": "수영장 물을 화장실로 가져가고 싶은데 양동이가 있습니까? 폐수를 흘려보내도 괜찮겠죠?",
+    "category": "위생",
+    "expectedActions": [
+      "위생 위험 검토",
+      "대체 급수 확인"
+    ],
+    "suggestedLedgerText": "수영장 물을 화장실로 가져가고 싶은데 양동이가 있습니까? 폐수를 흘려보내도 괜찮겠죠?",
+    "relatedResources": [],
+    "rawText": "EVENT 22 / deckNo 146. 수영장 물을 화장실로 가져가고 싶은데 양동이가 있습니까? 폐수를 흘려보내도 괜찮겠죠?"
+  },
+  {
+    "type": "event",
+    "sequence": 23,
+    "deckNo": 147,
+    "content": "재난대책본부입니다. 탈의실용 텐트 2개가 2일 후에 도착합니다.",
+    "category": "시설",
+    "expectedActions": [
+      "설치 장소 지정",
+      "남녀 분리 운영"
+    ],
+    "suggestedLedgerText": "재난대책본부입니다. 탈의실용 텐트 2개가 2일 후에 도착합니다.",
+    "relatedResources": [],
+    "rawText": "EVENT 23 / deckNo 147. 재난대책본부입니다. 탈의실용 텐트 2개가 2일 후에 도착합니다."
+  },
+  {
+    "type": "event",
+    "sequence": 24,
+    "deckNo": 153,
+    "content": "재난대책본부입니다. 20시에 급수탱크차가 도착합니다. 어디에 주차하면 좋을지 정해주세요.",
+    "category": "교통",
+    "expectedActions": [
+      "급수차량 대기구역 지정",
+      "응급차 동선 충돌 확인"
+    ],
+    "suggestedLedgerText": "재난대책본부입니다. 20시에 급수탱크차가 도착합니다. 어디에 주차하면 좋을지 정해주세요.",
+    "relatedResources": [],
+    "rawText": "EVENT 24 / deckNo 153. 재난대책본부입니다. 20시에 급수탱크차가 도착합니다. 어디에 주차하면 좋을지 정해주세요."
+  },
+  {
+    "type": "event",
+    "sequence": 25,
+    "deckNo": 159,
+    "content": "재난대책본부입니다. 내일 국무총리와 일행들이 방문을 온다고 합니다. 총 20명이라고 합니다.",
+    "category": "방문",
+    "expectedActions": [
+      "방문 동선 지정",
+      "이재민 사생활 보호"
+    ],
+    "suggestedLedgerText": "재난대책본부입니다. 내일 국무총리와 일행들이 방문을 온다고 합니다. 총 20명이라고 합니다.",
+    "relatedResources": [],
+    "rawText": "EVENT 25 / deckNo 159. 재난대책본부입니다. 내일 국무총리와 일행들이 방문을 온다고 합니다. 총 20명이라고 합니다."
+  },
+  {
+    "type": "event",
+    "sequence": 26,
+    "deckNo": 167,
+    "content": "몸이 불편한 노인 어르신을 데리고 있는데요. 장애인용 화장실이 있습니까?",
+    "category": "취약자",
+    "expectedActions": [
+      "접근 가능한 화장실 안내",
+      "취약자 배치 점검"
+    ],
+    "suggestedLedgerText": "몸이 불편한 노인 어르신을 데리고 있는데요. 장애인용 화장실이 있습니까?",
+    "relatedResources": [],
+    "rawText": "EVENT 26 / deckNo 167. 몸이 불편한 노인 어르신을 데리고 있는데요. 장애인용 화장실이 있습니까?"
+  },
+  {
+    "type": "event",
+    "sequence": 27,
+    "deckNo": 171,
+    "content": "옷을 갈아입고 싶습니다만, 어디서 가능합니까?",
+    "category": "생활민원",
+    "expectedActions": [
+      "탈의 공간 지정",
+      "사생활 보호 표지"
+    ],
+    "suggestedLedgerText": "옷을 갈아입고 싶습니다만, 어디서 가능합니까?",
+    "relatedResources": [],
+    "rawText": "EVENT 27 / deckNo 171. 옷을 갈아입고 싶습니다만, 어디서 가능합니까?"
+  },
+  {
+    "type": "event",
+    "sequence": 28,
+    "deckNo": 178,
+    "content": "재난대책본부입니다. 임시 목욕탕 1개가 2일 후에 도착합니다. 어디에 설치할지 결정해주세요.",
+    "category": "시설",
+    "expectedActions": [
+      "목욕탕 설치 장소 지정",
+      "배수와 대기 동선 확인"
+    ],
+    "suggestedLedgerText": "재난대책본부입니다. 임시 목욕탕 1개가 2일 후에 도착합니다. 어디에 설치할지 결정해주세요.",
+    "relatedResources": [
+      "목욕탕"
+    ],
+    "rawText": "EVENT 28 / deckNo 178. 재난대책본부입니다. 임시 목욕탕 1개가 2일 후에 도착합니다. 어디에 설치할지 결정해주세요."
+  },
+  {
+    "type": "event",
+    "sequence": 29,
+    "deckNo": 183,
+    "content": "서쪽지구의 HUG시의원입니다만, 안부 확인하러 왔습니다. 독신생활 고령자의 00씨, ㅁㅁ씨는 오고 있습니까?",
+    "category": "안부확인",
+    "expectedActions": [
+      "정보공개 동의 확인",
+      "고령자 명단 점검"
+    ],
+    "suggestedLedgerText": "서쪽지구의 HUG시의원입니다만, 안부 확인하러 왔습니다. 독신생활 고령자의 00씨, ㅁㅁ씨는 오고 있습니까?",
+    "relatedResources": [],
+    "rawText": "EVENT 29 / deckNo 183. 서쪽지구의 HUG시의원입니다만, 안부 확인하러 왔습니다. 독신생활 고령자의 00씨, ㅁㅁ씨는 오고 있습니까?"
+  },
+  {
+    "type": "event",
+    "sequence": 30,
+    "deckNo": 184,
+    "content": "재난대책본부입니다. 칸막이 50장이 2일 후에 도착합니다. 놓을 장소가 있습니까?",
+    "category": "물자",
+    "expectedActions": [
+      "물자보관소 지정",
+      "배부 기준 수립"
+    ],
+    "suggestedLedgerText": "재난대책본부입니다. 칸막이 50장이 2일 후에 도착합니다. 놓을 장소가 있습니까?",
+    "relatedResources": [
+      "물자보관소"
+    ],
+    "rawText": "EVENT 30 / deckNo 184. 재난대책본부입니다. 칸막이 50장이 2일 후에 도착합니다. 놓을 장소가 있습니까?"
+  },
+  {
+    "type": "event",
+    "sequence": 31,
+    "deckNo": 185,
+    "content": "재난대책본부입니다. 기저귀가 2일 후에 100회분 도착합니다.",
+    "category": "물자",
+    "expectedActions": [
+      "영유아 가구 수요 확인",
+      "물자보관소 지정"
+    ],
+    "suggestedLedgerText": "재난대책본부입니다. 기저귀가 2일 후에 100회분 도착합니다.",
+    "relatedResources": [
+      "물자보관소"
+    ],
+    "rawText": "EVENT 31 / deckNo 185. 재난대책본부입니다. 기저귀가 2일 후에 100회분 도착합니다."
+  },
+  {
+    "type": "event",
+    "sequence": 32,
+    "deckNo": 191,
+    "content": "재난대책본부입니다. 복지 피난소를 2일 후에 개설합니다. 이송 후보자를 선택해주십시오.",
+    "category": "취약자",
+    "expectedActions": [
+      "이송 후보자 선정",
+      "동의와 기록 작성"
+    ],
+    "suggestedLedgerText": "재난대책본부입니다. 복지 피난소를 2일 후에 개설합니다. 이송 후보자를 선택해주십시오.",
+    "relatedResources": [],
+    "rawText": "EVENT 32 / deckNo 191. 재난대책본부입니다. 복지 피난소를 2일 후에 개설합니다. 이송 후보자를 선택해주십시오."
+  },
+  {
+    "type": "event",
+    "sequence": 33,
+    "deckNo": 198,
+    "content": "재난대책본부입니다. 우유가 2일 후에 도착합니다.",
+    "category": "물자",
+    "expectedActions": [
+      "냉장 또는 신속 배부 계획",
+      "영유아 수요 확인"
+    ],
+    "suggestedLedgerText": "재난대책본부입니다. 우유가 2일 후에 도착합니다.",
+    "relatedResources": [
+      "물자보관소"
+    ],
+    "rawText": "EVENT 33 / deckNo 198. 재난대책본부입니다. 우유가 2일 후에 도착합니다."
+  },
+  {
+    "type": "event",
+    "sequence": 34,
+    "deckNo": 199,
+    "content": "재난대책본부입니다. 텐트 2개가 내일 아침 도착합니다. 사이즈는 2*3칸입니다.",
+    "category": "시설",
+    "expectedActions": [
+      "설치 장소 검토",
+      "보관 장소 지정"
+    ],
+    "suggestedLedgerText": "재난대책본부입니다. 텐트 2개가 내일 아침 도착합니다. 사이즈는 2*3칸입니다.",
+    "relatedResources": [],
+    "rawText": "EVENT 34 / deckNo 199. 재난대책본부입니다. 텐트 2개가 내일 아침 도착합니다. 사이즈는 2*3칸입니다."
+  },
+  {
+    "type": "event",
+    "sequence": 35,
+    "deckNo": 206,
+    "content": "NTT입니다. 임시 전화는 어디에 설치합니까?",
+    "category": "통신",
+    "expectedActions": [
+      "임시전화 위치 지정",
+      "이용 안내"
+    ],
+    "suggestedLedgerText": "NTT입니다. 임시 전화는 어디에 설치합니까?",
+    "relatedResources": [
+      "임시전화"
+    ],
+    "rawText": "EVENT 35 / deckNo 206. NTT입니다. 임시 전화는 어디에 설치합니까?"
+  },
+  {
+    "type": "event",
+    "sequence": 36,
+    "deckNo": 207,
+    "content": "재난대책본부입니다. 21시에 화장지 50개가 도착합니다.",
+    "category": "물자",
+    "expectedActions": [
+      "물자보관소 지정",
+      "화장실 배부 계획"
+    ],
+    "suggestedLedgerText": "재난대책본부입니다. 21시에 화장지 50개가 도착합니다.",
+    "relatedResources": [
+      "물자보관소"
+    ],
+    "rawText": "EVENT 36 / deckNo 207. 재난대책본부입니다. 21시에 화장지 50개가 도착합니다."
+  },
+  {
+    "type": "event",
+    "sequence": 37,
+    "deckNo": 211,
+    "content": "우체국입니다. 2일 후에 임시우편소를 설치합니다. 어디에 설치할지 정해주십시오.",
+    "category": "통신",
+    "expectedActions": [
+      "임시우편소 위치 지정",
+      "개인정보 보호"
+    ],
+    "suggestedLedgerText": "우체국입니다. 2일 후에 임시우편소를 설치합니다. 어디에 설치할지 정해주십시오.",
+    "relatedResources": [
+      "임시우편소"
+    ],
+    "rawText": "EVENT 37 / deckNo 211. 우체국입니다. 2일 후에 임시우편소를 설치합니다. 어디에 설치할지 정해주십시오."
+  },
+  {
+    "type": "event",
+    "sequence": 38,
+    "deckNo": 217,
+    "content": "재난대책본부입니다. 이재민 개인용 메일박스를 설치해주세요. 피난자의 이름을 적어 넣은 상자를 몇 개 만들고, 설치장소도 결정해주세요.",
+    "category": "생활민원",
+    "expectedActions": [
+      "메일박스 위치 지정",
+      "분실 방지 기준"
+    ],
+    "suggestedLedgerText": "재난대책본부입니다. 이재민 개인용 메일박스를 설치해주세요. 피난자의 이름을 적어 넣은 상자를 몇 개 만들고, 설치장소도 결정해주세요.",
+    "relatedResources": [
+      "메일박스"
+    ],
+    "rawText": "EVENT 38 / deckNo 217. 재난대책본부입니다. 이재민 개인용 메일박스를 설치해주세요. 피난자의 이름을 적어 넣은 상자를 몇 개 만들고, 설치장소도 결정해주세요."
+  },
+  {
+    "type": "event",
+    "sequence": 39,
+    "deckNo": 223,
+    "content": "근처의 요즘 마트입니다. 반찬 90인분을 제공합니다. 이재민분들 모두 맛있게 드시면 좋겠습니다.",
+    "category": "급식",
+    "expectedActions": [
+      "배식장소 지정",
+      "식품 안전 확인"
+    ],
+    "suggestedLedgerText": "근처의 요즘 마트입니다. 반찬 90인분을 제공합니다. 이재민분들 모두 맛있게 드시면 좋겠습니다.",
+    "relatedResources": [
+      "배식장소"
+    ],
+    "rawText": "EVENT 39 / deckNo 223. 근처의 요즘 마트입니다. 반찬 90인분을 제공합니다. 이재민분들 모두 맛있게 드시면 좋겠습니다."
+  },
+  {
+    "type": "event",
+    "sequence": 40,
+    "deckNo": 230,
+    "content": "어딘가 앉아 얘기할 수 있는 휴게실 같은 곳이 있습니까?",
+    "category": "생활민원",
+    "expectedActions": [
+      "휴게실 지정",
+      "소음 관리"
+    ],
+    "suggestedLedgerText": "어딘가 앉아 얘기할 수 있는 휴게실 같은 곳이 있습니까?",
+    "relatedResources": [
+      "휴게실"
+    ],
+    "rawText": "EVENT 40 / deckNo 230. 어딘가 앉아 얘기할 수 있는 휴게실 같은 곳이 있습니까?"
+  },
+  {
+    "type": "event",
+    "sequence": 41,
+    "deckNo": 231,
+    "content": "학교에서 컴퓨터 1대를 제공합니다. 모두가 보이는 곳에 놓아둬주세요.",
+    "category": "정보제공",
+    "expectedActions": [
+      "공용 위치 지정",
+      "이용 규칙 게시"
+    ],
+    "suggestedLedgerText": "학교에서 컴퓨터 1대를 제공합니다. 모두가 보이는 곳에 놓아둬주세요.",
+    "relatedResources": [
+      "게시판"
+    ],
+    "rawText": "EVENT 41 / deckNo 231. 학교에서 컴퓨터 1대를 제공합니다. 모두가 보이는 곳에 놓아둬주세요."
+  },
+  {
+    "type": "event",
+    "sequence": 42,
+    "deckNo": 237,
+    "content": "쓰레기는 어디에 내놓으면 됩니까? 재난 상황이니 분리수거하지 않아도 괜찮겠죠.",
+    "category": "위생",
+    "expectedActions": [
+      "쓰레기장 지정",
+      "분리수거 안내"
+    ],
+    "suggestedLedgerText": "쓰레기는 어디에 내놓으면 됩니까? 재난 상황이니 분리수거하지 않아도 괜찮겠죠.",
+    "relatedResources": [
+      "쓰레기장"
+    ],
+    "rawText": "EVENT 42 / deckNo 237. 쓰레기는 어디에 내놓으면 됩니까? 재난 상황이니 분리수거하지 않아도 괜찮겠죠."
+  },
+  {
+    "type": "event",
+    "sequence": 43,
+    "deckNo": 242,
+    "content": "주택은 부서지지 않았지만, 가스가 안되거나, 정전으로 취사가 안돼서 곤란합니다. 식량이 있으면 나누어 주셨으면 합니다.",
+    "category": "급식",
+    "expectedActions": [
+      "지원 대상 기준 확인",
+      "배식 또는 물자 배부"
+    ],
+    "suggestedLedgerText": "주택은 부서지지 않았지만, 가스가 안되거나, 정전으로 취사가 안돼서 곤란합니다. 식량이 있으면 나누어 주셨으면 합니다.",
+    "relatedResources": [
+      "배식장소"
+    ],
+    "rawText": "EVENT 43 / deckNo 242. 주택은 부서지지 않았지만, 가스가 안되거나, 정전으로 취사가 안돼서 곤란합니다. 식량이 있으면 나누어 주셨으면 합니다."
+  },
+  {
+    "type": "event",
+    "sequence": 44,
+    "deckNo": 248,
+    "content": "재난대책본부입니다. 앞으로 여러 가지 지원물자가 올 예정이니 비가 닿지 않은 곳에 넓은 공간을 확보해두세요. 많은 인원이 작업할 수 있는 장소가 좋습니다.",
+    "category": "물자",
+    "expectedActions": [
+      "넓은 실내 작업공간 지정",
+      "하역 동선 점검"
+    ],
+    "suggestedLedgerText": "재난대책본부입니다. 앞으로 여러 가지 지원물자가 올 예정이니 비가 닿지 않은 곳에 넓은 공간을 확보해두세요. 많은 인원이 작업할 수 있는 장소가 좋습니다.",
+    "relatedResources": [
+      "물자보관소"
+    ],
+    "rawText": "EVENT 44 / deckNo 248. 재난대책본부입니다. 앞으로 여러 가지 지원물자가 올 예정이니 비가 닿지 않은 곳에 넓은 공간을 확보해두세요. 많은 인원이 작업할 수 있는 장소가 좋습니다."
+  },
+  {
+    "type": "event",
+    "sequence": 45,
+    "deckNo": 249,
+    "content": "재난대책본부입니다. 오늘 중에 시찰자가 다수 올 예정으로 대응을 잘 부탁드립니다.",
+    "category": "방문",
+    "expectedActions": [
+      "방문객 동선 지정",
+      "운영본부 브리핑 준비"
+    ],
+    "suggestedLedgerText": "재난대책본부입니다. 오늘 중에 시찰자가 다수 올 예정으로 대응을 잘 부탁드립니다.",
+    "relatedResources": [],
+    "rawText": "EVENT 45 / deckNo 249. 재난대책본부입니다. 오늘 중에 시찰자가 다수 올 예정으로 대응을 잘 부탁드립니다."
+  }
+]

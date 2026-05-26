@@ -1,0 +1,221 @@
+import type {
+  ComplaintLog,
+  EventCard,
+  EvacueePersonCard,
+  Household,
+  MapSpace,
+  Placement,
+  ResourcePlacement,
+  RuleWarning,
+  TrainingSession
+} from "./types";
+
+const distance = (a: MapSpace, b: MapSpace) => Math.hypot(a.x - b.x, a.y - b.y);
+
+export function getSpaceCapacity(space: MapSpace, standard: "initial" | "recovery"): number {
+  if (space.areaM2) {
+    return Math.max(1, Math.floor(space.areaM2 / (standard === "initial" ? 2.6 : 3.6)));
+  }
+  return standard === "initial"
+    ? space.maxPersonsInitial ?? 0
+    : space.maxPersonsRecovery ?? space.maxPersonsInitial ?? 0;
+}
+
+export function countPersonsInSpace(
+  spaceId: string,
+  placements: Placement[],
+  households: Household[],
+  evacuees: EvacueePersonCard[]
+): number {
+  return placements
+    .filter((placement) => placement.spaceId === spaceId && placement.targetType !== "resource")
+    .reduce((sum, placement) => {
+      if (placement.targetType === "household") {
+        const household = households.find((item) => String(item.householdNo) === placement.targetId);
+        return sum + (household?.memberCount ?? 0);
+      }
+      return sum + (evacuees.some((card) => String(card.deckNo) === placement.targetId) ? 1 : 0);
+    }, 0);
+}
+
+export function validateSession(session: TrainingSession): RuleWarning[] {
+  const warnings: RuleWarning[] = [];
+  const placedEvacuees = new Set<string>();
+
+  for (const space of session.mapSpaces) {
+    const persons = countPersonsInSpace(space.id, session.placements, session.households, session.evacueeCards);
+    const capacity = getSpaceCapacity(space, session.settings.areaStandard);
+    if (space.allowSleeping && capacity > 0 && persons > capacity) {
+      warnings.push({
+        ruleId: "capacity",
+        severity: "critical",
+        message: `수용면적 초과: ${space.label} 현재 ${persons}명 / 권장 ${capacity}명`,
+        recommendedAction: "인접 교실이나 체육관 등 수면 가능 공간으로 일부 세대를 재배치하세요.",
+        targetId: space.id
+      });
+    }
+
+    if ((!space.allowSleeping || space.isRestricted) && persons > 0) {
+      warnings.push({
+        ruleId: "restricted-space",
+        severity: "critical",
+        message: `배치 금지 구역 배치: ${space.label}에 ${persons}명이 배치되어 있습니다.`,
+        recommendedAction: "화장실, 계단, 운영본부, 위험구역, 동선 구역에는 숙박 배치를 제거하세요.",
+        targetId: space.id
+      });
+    }
+  }
+
+  const spacesById = new Map(session.mapSpaces.map((space) => [space.id, space]));
+  const placementByPerson = new Map<string, Placement>();
+  for (const placement of session.placements) {
+    if (placement.targetType === "person") placementByPerson.set(placement.targetId, placement);
+    if (placement.targetType === "household") {
+      const household = session.households.find((item) => String(item.householdNo) === placement.targetId);
+      household?.memberDeckNos.forEach((deckNo) => placementByPerson.set(String(deckNo), placement));
+    }
+  }
+
+  const medicalSpaces = session.mapSpaces.filter((space) => space.kind === "medical" || space.label.includes("양호"));
+  const entranceSpaces = session.mapSpaces.filter((space) => ["정문", "후문"].includes(space.label));
+  const toiletSpaces = session.mapSpaces.filter((space) => space.kind === "toilet");
+  const petSpaces = new Set([
+    ...session.mapSpaces.filter((space) => space.allowPets).map((space) => space.id),
+    ...session.resources.filter((resource) => resource.resourceType === "반려동물 구역").map((resource) => resource.spaceId)
+  ]);
+
+  for (const person of session.evacueeCards) {
+    const placement = placementByPerson.get(String(person.deckNo));
+    if (placement) placedEvacuees.add(String(person.deckNo));
+    const space = placement ? spacesById.get(placement.spaceId) : undefined;
+    if (!space || !placement) continue;
+
+    if (person.vulnerabilityTags.includes("infection_risk") && space.kind !== "medical") {
+      warnings.push({
+        ruleId: "infection-separation",
+        severity: "critical",
+        message: `감염 의심자 일반공간 배치: 카드 ${person.deckNo} ${person.personLabel}`,
+        recommendedAction: "양호실 또는 별도 격리 가능 공간으로 배치하고 문서대장에 조치 내용을 기록하세요.",
+        targetId: String(person.deckNo)
+      });
+    }
+
+    if (person.vulnerabilityTags.some((tag) => ["elderly", "mobility", "medical"].includes(tag))) {
+      const anchors = [...medicalSpaces, ...entranceSpaces, ...toiletSpaces];
+      const minDistance = anchors.length ? Math.min(...anchors.map((anchor) => distance(space, anchor))) : 0;
+      if (minDistance > 45) {
+        warnings.push({
+          ruleId: "vulnerable-distance",
+          severity: "warning",
+          message: `취약자 접근성 확인 필요: 카드 ${person.deckNo} ${person.personLabel}의 배치 장소가 화장실·양호실·출입구와 멉니다.`,
+          recommendedAction: "1층 또는 화장실·양호실 접근성이 좋은 공간으로 조정하세요.",
+          targetId: String(person.deckNo)
+        });
+      }
+    }
+
+    if (person.vulnerabilityTags.includes("pregnant_or_infant") && ["OUTDOOR", "GYM"].includes(space.floor)) {
+      warnings.push({
+        ruleId: "infant-outdoor",
+        severity: "warning",
+        message: `임산부·영유아 가구 야외/대형공간 배치 확인: 카드 ${person.deckNo}`,
+        recommendedAction: "소음과 온도 변화가 적은 실내 공간을 우선 배정하세요.",
+        targetId: String(person.deckNo)
+      });
+    }
+
+    if (person.vulnerabilityTags.includes("pet") && !petSpaces.has(space.id)) {
+      warnings.push({
+        ruleId: "pet-zone",
+        severity: "warning",
+        message: `반려동물 동반 세대 별도구역 필요: 카드 ${person.deckNo}`,
+        recommendedAction: "반려동물 구역을 지정하거나 야외 지정구역으로 배치하세요.",
+        targetId: String(person.deckNo)
+      });
+    }
+
+    if (person.vulnerabilityTags.includes("language")) {
+      warnings.push({
+        ruleId: "language-support",
+        severity: "info",
+        message: `언어지원 필요: 카드 ${person.deckNo} ${person.personLabel}`,
+        recommendedAction: "통역 또는 그림 안내 자료 제공 여부를 교관 메모나 대장에 기록하세요.",
+        targetId: String(person.deckNo)
+      });
+    }
+  }
+
+  for (const household of session.households) {
+    const memberSpaces = new Set(
+      household.memberDeckNos
+        .map((deckNo) => placementByPerson.get(String(deckNo))?.spaceId)
+        .filter(Boolean)
+    );
+    if (memberSpaces.size > 1) {
+      warnings.push({
+        ruleId: "household-split",
+        severity: "warning",
+        message: `세대 분산 배치: ${household.householdNo}세대 구성원이 ${memberSpaces.size}개 공간에 나뉘어 있습니다.`,
+        recommendedAction: "감염·의료·복지피난소 이송 사유가 아니면 같은 공간으로 재배치하고, 분리 사유를 기록하세요.",
+        targetId: String(household.householdNo)
+      });
+    }
+  }
+
+  validateEvents(session.events, session.complaints, session.resources).forEach((warning) => warnings.push(warning));
+
+  return warnings;
+}
+
+function validateEvents(events: EventCard[], complaints: ComplaintLog[], resources: ResourcePlacement[]): RuleWarning[] {
+  const warnings: RuleWarning[] = [];
+  const resourcesByType = new Set<string>(resources.map((resource) => resource.resourceType));
+
+  for (const event of events) {
+    const log = complaints.find((item) => item.eventDeckNo === event.deckNo);
+    if (!log) {
+      warnings.push({
+        ruleId: "event-ledger-missing",
+        severity: "warning",
+        message: `이벤트 ${event.deckNo}번의 불편 접수·처리 대장 행이 없습니다.`,
+        recommendedAction: "공개된 이벤트는 대장에 접수 내용을 남기세요.",
+        targetId: String(event.deckNo)
+      });
+      continue;
+    }
+
+    if ((log.status === "완료" || log.status === "보류") && !log.result.trim()) {
+      warnings.push({
+        ruleId: "event-result-required",
+        severity: "critical",
+        message: `이벤트 ${event.deckNo}번은 처리결과 없이 ${log.status} 처리되었습니다.`,
+        recommendedAction: "완료 또는 보류 처리 전 처리결과와 담당을 입력하세요.",
+        targetId: String(event.deckNo)
+      });
+    }
+
+    if (log.status !== "완료" && log.status !== "보류") {
+      warnings.push({
+        ruleId: "event-open",
+        severity: "warning",
+        message: `이벤트 ${event.deckNo}번이 아직 ${log.status} 상태입니다.`,
+        recommendedAction: "필요 조치를 결정하고 처리결과를 작성하세요.",
+        targetId: String(event.deckNo)
+      });
+    }
+
+    for (const required of event.relatedResources ?? []) {
+      if (!resourcesByType.has(required)) {
+        warnings.push({
+          ruleId: "event-resource-missing",
+          severity: "warning",
+          message: `이벤트 ${event.deckNo}번 처리에 필요한 자원 누락: ${required}`,
+          recommendedAction: `${required} 자원을 지도에 배치하고 관련 위치를 대장에 연결하세요.`,
+          targetId: String(event.deckNo)
+        });
+      }
+    }
+  }
+
+  return warnings;
+}
