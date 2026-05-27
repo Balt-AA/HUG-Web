@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { validateSession } from "./ruleEngine";
+import { scoreSession } from "./scoring";
 import type { TrainingSession } from "./types";
 
 function baseSession(): TrainingSession {
@@ -16,7 +17,7 @@ function baseSession(): TrainingSession {
       startedAt: new Date().toISOString()
     },
     deck: [],
-    revealedDeckNos: [],
+    revealedDeckNos: [1, 2],
     registeredDeckNos: [],
     households: [{ householdNo: 1, memberDeckNos: [1, 2], householdHeadText: "홍길동", memberCount: 2, specialNotes: "", registrationStatus: "registered" }],
     evacueeCards: [
@@ -51,4 +52,33 @@ test("화장실 배치 금지 경고를 반환한다", () => {
   session.placements = [{ id: "p2", targetType: "person", targetId: "1", spaceId: "toilet", createdAt: new Date().toISOString() }];
   const warnings = validateSession(session);
   assert.ok(warnings.some((warning) => warning.ruleId === "restricted-space"));
+});
+
+test("공개되지 않은 이벤트는 대장 누락 경고를 만들지 않는다", () => {
+  const session = baseSession();
+  session.revealedDeckNos = [];
+  session.placements = [];
+  session.events = [
+    {
+      type: "event",
+      sequence: 1,
+      deckNo: 8,
+      content: "접수처가 필요합니다.",
+      category: "접수",
+      expectedActions: ["접수처 지정"],
+      relatedResources: ["접수처"],
+      rawText: "EVENT 1"
+    }
+  ];
+  const warnings = validateSession(session);
+  assert.equal(warnings.some((warning) => warning.ruleId === "event-ledger-missing"), false);
+});
+
+test("카드 공개 전 자동 평가는 0점에서 시작한다", () => {
+  const session = baseSession();
+  session.revealedDeckNos = [];
+  session.placements = [];
+  session.complaints = [];
+  const score = scoreSession(session);
+  assert.equal(score.total, 0);
 });

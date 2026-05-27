@@ -41,6 +41,9 @@ export function countPersonsInSpace(
 export function validateSession(session: TrainingSession): RuleWarning[] {
   const warnings: RuleWarning[] = [];
   const placedEvacuees = new Set<string>();
+  const revealedDeckNos = new Set(session.revealedDeckNos);
+  const revealedEvacuees = session.evacueeCards.filter((person) => revealedDeckNos.has(person.deckNo));
+  const revealedEvents = session.events.filter((event) => revealedDeckNos.has(event.deckNo));
 
   for (const space of session.mapSpaces) {
     const persons = countPersonsInSpace(space.id, session.placements, session.households, session.evacueeCards);
@@ -84,7 +87,7 @@ export function validateSession(session: TrainingSession): RuleWarning[] {
     ...session.resources.filter((resource) => resource.resourceType === "반려동물 구역").map((resource) => resource.spaceId)
   ]);
 
-  for (const person of session.evacueeCards) {
+  for (const person of revealedEvacuees) {
     const placement = placementByPerson.get(String(person.deckNo));
     if (placement) placedEvacuees.add(String(person.deckNo));
     const space = placement ? spacesById.get(placement.spaceId) : undefined;
@@ -146,8 +149,9 @@ export function validateSession(session: TrainingSession): RuleWarning[] {
   }
 
   for (const household of session.households) {
+    const revealedMembers = household.memberDeckNos.filter((deckNo) => revealedDeckNos.has(deckNo));
     const memberSpaces = new Set(
-      household.memberDeckNos
+      revealedMembers
         .map((deckNo) => placementByPerson.get(String(deckNo))?.spaceId)
         .filter(Boolean)
     );
@@ -162,7 +166,7 @@ export function validateSession(session: TrainingSession): RuleWarning[] {
     }
   }
 
-  validateEvents(session.events, session.complaints, session.resources).forEach((warning) => warnings.push(warning));
+  validateEvents(revealedEvents, session.complaints, session.resources).forEach((warning) => warnings.push(warning));
 
   return warnings;
 }

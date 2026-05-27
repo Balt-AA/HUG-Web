@@ -276,7 +276,15 @@ export default function TrainingPage() {
             ))}
           </div>
           <div className="min-h-0 flex-1 p-3">
-            {tab === "evacuees" ? <EvacueeLedger households={session.households} evacuees={session.evacueeCards} registeredDeckNos={session.registeredDeckNos} mapSpaces={session.mapSpaces} /> : null}
+            {tab === "evacuees" ? (
+              <EvacueeLedger
+                households={session.households}
+                evacuees={session.evacueeCards}
+                revealedDeckNos={session.revealedDeckNos}
+                registeredDeckNos={session.registeredDeckNos}
+                mapSpaces={session.mapSpaces}
+              />
+            ) : null}
             {tab === "complaints" ? <ComplaintLedger complaints={session.complaints} mapSpaces={session.mapSpaces} onUpdate={updateComplaint} /> : null}
             {tab === "warnings" ? (
               <div className="grid h-full grid-rows-[auto_1fr] gap-3">

@@ -3,16 +3,22 @@ import type { EvacueePersonCard, Household, MapSpace } from "@/domain/types";
 export function EvacueeLedger({
   households,
   evacuees,
+  revealedDeckNos,
   registeredDeckNos,
   mapSpaces
 }: {
   households: Household[];
   evacuees: EvacueePersonCard[];
+  revealedDeckNos: number[];
   registeredDeckNos: number[];
   mapSpaces: MapSpace[];
 }) {
   const spaceLabel = (spaceId?: string) => mapSpaces.find((space) => space.id === spaceId)?.label ?? "";
   const registered = evacuees.filter((card) => registeredDeckNos.includes(card.deckNo));
+  const revealed = new Set(revealedDeckNos);
+  const completedHouseholds = households.filter(
+    (household) => household.memberDeckNos.length > 0 && household.memberDeckNos.every((deckNo) => revealed.has(deckNo))
+  );
   return (
     <div className="thin-scrollbar h-full overflow-auto">
       <h3 className="mb-2 text-[13px] font-bold">세대 단위 요약표</h3>
@@ -25,7 +31,7 @@ export function EvacueeLedger({
           </tr>
         </thead>
         <tbody>
-          {households.slice(0, 69).map((household) => (
+          {completedHouseholds.map((household) => (
             <tr
               key={household.householdNo}
               draggable
@@ -43,6 +49,11 @@ export function EvacueeLedger({
           ))}
         </tbody>
       </table>
+      {!completedHouseholds.length ? (
+        <p className="mb-4 rounded-md border border-dashed border-slate-300 bg-slate-50 p-3 text-[12px] leading-5 text-slate-500">
+          같은 세대의 이재민 카드가 모두 공개되면 이 표에 세대가 표시되고, 세대 행을 지도 공간으로 드래그해 배치할 수 있습니다.
+        </p>
+      ) : null}
       <h3 className="mb-2 text-[13px] font-bold">개인 단위 상세표</h3>
       <table className="w-full border-collapse text-[11px]">
         <thead className="table-sticky bg-slate-100 text-slate-600">
