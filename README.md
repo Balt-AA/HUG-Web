@@ -1,18 +1,19 @@
 # Web-HUG
 
-AI 기반 임시주거시설 운영 도상훈련 웹 프로그램입니다. 한 대의 Mac 또는 단일 클라우드 서버에서 Next.js, Socket.IO, SQLite를 실행하고 최대 15명 내외가 같은 훈련 세션에 실시간으로 참여하는 구성을 기본으로 합니다.
+AI 기반 임시주거시설 운영 도상훈련 웹 프로그램입니다. 로컬 Mac 또는 무료 서버리스 클라우드에서 최대 15명 내외가 같은 훈련 세션에 참여할 수 있습니다.
 
 ## 시스템 구성
 
 - Next.js App Router UI와 API
-- Socket.IO 훈련 방과 접속자 현황
-- SQLite WAL 기반 계정, 훈련 세션, 명령 기록, AAR, 설문 저장
+- 로컬 환경의 Socket.IO 실시간 동기화
+- Vercel 환경의 1초 간격 변경 로그 동기화
+- SQLite 또는 Turso 기반 계정, 훈련 세션, 명령 기록, AAR, 설문 저장
 - HttpOnly 쿠키 로그인과 교육생, 강사, 관리자 권한
-- 서버 로컬 파일 기반 오리엔테이션 동영상과 PDF
+- 로컬 파일 또는 Vercel Blob 기반 오리엔테이션 동영상과 PDF
 - 브라우저에는 현재 보고 있는 세션 사본만 보관
 - 외부 접속은 Cloudflare Tunnel 사용, 공유기 포트 개방 불필요
 
-훈련 변경은 세션 전체를 덮어쓰지 않고 카드 공개, 등록 수정, 자원 배치 같은 명령 단위로 서버에 저장됩니다. SQLite 트랜잭션이 명령 순서를 정하고 Socket.IO가 같은 공유 코드의 참가자에게 결과를 전파합니다.
+훈련 변경은 세션 전체를 덮어쓰지 않고 카드 공개, 등록 수정, 자원 배치 같은 명령 단위로 저장됩니다. DB 트랜잭션이 명령 순서를 정하고 같은 공유 코드의 참가자에게 결과를 전파합니다.
 
 ## 요구 환경
 
@@ -97,26 +98,28 @@ cloudflared tunnel run web-hug
 
 ## 맥북 없이 외부 배포
 
-실제 운용자 피드백 수집에는 Render의 유료 웹 서비스 1개와 영구 디스크 1개 구성을 권장합니다. 저장소의 [`render.yaml`](render.yaml)은 다음 운영 조건을 미리 선언합니다.
+### Vercel + Turso 무료 데모 (권장)
 
-- 한국 접속 지연을 줄이기 위한 싱가포르 리전
-- Socket.IO와 SQLite를 함께 실행하는 단일 인스턴스
-- DB, 계정, 훈련 기록, 업로드 자료를 보존하는 1GB 영구 디스크
-- Mock AI와 외부 AI 전송 비활성화
-- `/api/health` 상태 점검
-- 훈련 중 예기치 않은 재시작을 막기 위한 자동 배포 비활성화
+Oracle 계정 없이 Mac을 꺼 둔 채 피드백용 데모를 운영하려면 다음 구성을 사용합니다.
 
-배포 순서:
+- Vercel Hobby: Next.js 화면과 API
+- Turso Free: 계정, 공유 세션, 훈련 기록
+- Vercel Blob: 동영상과 PDF
+- Mock AI: 외부 AI 전송 없음
 
-1. 프로젝트를 비공개 GitHub 저장소에 push합니다. `data/`, `.env.local`, 관리자 비밀번호는 올리지 않습니다.
-2. Render Dashboard에서 `New > Blueprint`를 선택하고 저장소를 연결합니다.
-3. Blueprint 생성 중 `WEBHUG_BOOTSTRAP_ADMIN_PASSWORD`에 클라우드용 강한 최초 관리자 비밀번호를 입력합니다.
-4. 배포가 끝나면 발급된 `https://...onrender.com` 주소에서 `admin`으로 로그인합니다.
-5. `계정 관리`에서 강사와 교육생 계정을 만들고 서로 다른 두 브라우저로 같은 공유 훈련에 접속해 실시간 반영을 확인합니다.
+공개 데모: [https://hug-web-kappa.vercel.app](https://hug-web-kappa.vercel.app) (`AI_PROVIDER=mock`)
 
-클라우드 배포는 새 영구 디스크에서 시작하므로 현재 Mac의 계정과 비밀번호, 훈련 기록이 자동으로 복사되지 않습니다. 로컬 관리자 비밀번호도 변경되지 않습니다. 기존 데이터를 옮겨야 할 때는 서버를 멈춘 상태에서 `data/web-hug.db`와 `data/uploads/`를 클라우드 디스크로 이전해야 합니다.
+Vercel Hobby는 개인의 비상업적 용도에 한해 무료입니다. 연구·교육 피드백 데모가 이 조건에 맞는지 확인하고, 기관 정식 운영이나 상업적 이용으로 전환할 때는 유료 플랜 또는 자체 서버를 사용해야 합니다.
 
-`render.yaml`은 자동 배포를 끄도록 설정했습니다. 코드를 갱신할 때는 진행 중인 훈련이 없는지 확인한 뒤 Render Dashboard에서 수동 배포하십시오. 영구 디스크를 붙인 단일 인스턴스는 배포 시 잠시 재시작됩니다.
+구성 순서:
+
+1. Turso 무료 DB를 만들고 URL과 토큰을 발급합니다.
+2. Vercel에 GitHub 저장소를 연결합니다.
+3. Turso 환경변수와 12자 이상의 최초 관리자 비밀번호를 등록합니다.
+4. Vercel Blob 스토어를 프로젝트에 연결합니다.
+5. 싱가포르 리전으로 배포하고 두 브라우저에서 동시 반영을 확인합니다.
+
+새 DB로 시작하거나 현재 로컬 계정·기록을 선택적으로 옮기는 전체 절차는 [`ops/vercel/README.md`](ops/vercel/README.md)에 있습니다. 로컬 DB 이전 파일은 계정 해시와 훈련 기록을 포함하므로 Git에 올리지 않습니다. 업로드한 동영상과 PDF는 배포 후 관리자 화면에서 다시 등록합니다.
 
 ## 자동 시작
 
@@ -147,7 +150,7 @@ npm run backup
 
 복원할 때는 서버를 종료하고 선택한 백업의 `web-hug.db`와 `uploads`를 `data/` 아래에 되돌린 뒤 서버를 시작합니다.
 
-Render에서는 `npm run backup`으로 `/var/data/web-hug/backups/`에 논리 백업을 만든 뒤 정기적으로 외부 저장소로 내려받으십시오. 같은 디스크 안의 백업만으로는 디스크 전체 장애나 실수에 충분히 대비할 수 없습니다.
+Turso 배포에서는 `npm run backup` 대신 Turso 대시보드 또는 CLI의 백업·덤프 기능을 사용합니다. Blob 자료는 원본 파일도 별도로 보관하십시오.
 
 ## 계정과 권한
 
@@ -191,6 +194,8 @@ OPENAI_API_KEY=
 
 ## 저장 위치
 
+로컬 실행:
+
 ```txt
 data/web-hug.db          계정, 훈련, AAR, 설문
 data/uploads/            동영상과 PDF
@@ -198,7 +203,7 @@ data/backups/            수동 백업
 data/bootstrap-admin.txt 최초 관리자 정보
 ```
 
-`data/`와 `.env.local`은 Git에 포함되지 않습니다.
+Vercel 배포에서는 계정과 훈련 기록이 Turso에, 업로드 자료가 Vercel Blob에 저장됩니다. `data/`, `.env.local`, `tmp/`와 실제 배포 토큰은 Git에 포함되지 않습니다.
 
 ## 검증
 

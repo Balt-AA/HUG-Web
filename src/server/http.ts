@@ -8,8 +8,8 @@ export class HttpError extends Error {
   }
 }
 
-export function requireProfile(request: Request, roles?: Role[]) {
-  const profile = getRequestProfile(request);
+export async function requireProfile(request: Request, roles?: Role[]) {
+  const profile = await getRequestProfile(request);
   if (!profile) throw new HttpError("로그인이 필요합니다.", 401);
   if (roles && !roles.includes(profile.role)) throw new HttpError("이 작업을 수행할 권한이 없습니다.", 403);
   return profile;

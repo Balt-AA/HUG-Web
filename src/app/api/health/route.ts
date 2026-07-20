@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/server/db";
+import { dbGet } from "@/server/db";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET() {
   try {
-    getDb().prepare("select 1").get();
+    await dbGet("select 1 as ok");
     return NextResponse.json(
       { status: "ok", service: "web-hug" },
       { headers: { "Cache-Control": "no-store" } },

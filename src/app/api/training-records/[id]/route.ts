@@ -6,7 +6,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
   try {
     requireSameOrigin(request);
     const { id } = await params;
-    deleteTrainingRecord(requireProfile(request), decodeURIComponent(id));
+    await deleteTrainingRecord(await requireProfile(request), decodeURIComponent(id));
     return NextResponse.json({ ok: true });
   } catch (error) { return errorResponse(error); }
 }

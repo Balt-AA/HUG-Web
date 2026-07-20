@@ -19,6 +19,8 @@ interface SharedSessionCallbacks {
 }
 
 let socket: Socket | undefined;
+const revisions = new Map<string, number>();
+export const usesPollingSync = process.env.NEXT_PUBLIC_WEBHUG_SYNC_MODE === "polling";
 
 function getSocket() {
   if (!socket) {
@@ -45,7 +47,9 @@ export async function createSharedSession(session: TrainingSession): Promise<Tra
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ session })
   });
-  return (await responseBody<{ session: TrainingSession }>(response)).session;
+  const body = await responseBody<{ code: string; revision: number; session: TrainingSession }>(response);
+  revisions.set(body.code, body.revision);
+  return body.session;
 }
 
 export async function fetchActiveTrainingSessions(): Promise<ActiveTrainingSessionSummary[]> {
@@ -58,7 +62,9 @@ export async function fetchSharedSession(code: string): Promise<TrainingSession 
   if (!normalized) return undefined;
   const response = await fetch(`/api/training/${encodeURIComponent(normalized)}`, { cache: "no-store" });
   if (response.status === 404) return undefined;
-  return (await responseBody<{ session: TrainingSession }>(response)).session;
+  const body = await responseBody<{ code: string; revision: number; session: TrainingSession }>(response);
+  revisions.set(body.code, body.revision);
+  return body.session;
 }
 
 function connectSocket(): Promise<Socket> {
@@ -100,6 +106,15 @@ function emitWithAck(current: Socket, event: string, payload: unknown): Promise<
 }
 
 export async function sendSessionCommand(code: string, command: SessionCommand): Promise<number> {
+  if (usesPollingSync) {
+    const normalized = code.trim().toUpperCase();
+    const response = await fetch(`/api/training/${encodeURIComponent(normalized)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ command })
+    });
+    return (await responseBody<{ revision: number }>(response)).revision;
+  }
   const current = await connectSocket();
   const ack = await emitWithAck(current, "session:command", { code: code.trim().toUpperCase(), command });
   return ack.revision ?? 0;
@@ -107,6 +122,47 @@ export async function sendSessionCommand(code: string, command: SessionCommand):
 
 export function subscribeSharedSession(code: string, callbacks: SharedSessionCallbacks) {
   const normalized = code.trim().toUpperCase();
+  if (usesPollingSync) {
+    let stopped = false;
+    let timer: number | undefined;
+    let connected = false;
+
+    const schedule = (delay: number) => {
+      if (!stopped) timer = window.setTimeout(() => void poll(), delay);
+    };
+    const poll = async () => {
+      if (stopped) return;
+      if (!connected) callbacks.onStatus("connecting");
+      try {
+        const since = revisions.get(normalized) ?? 0;
+        const response = await fetch(`/api/training/${encodeURIComponent(normalized)}?since=${since}`, { cache: "no-store" });
+        const body = await responseBody<{
+          revision: number;
+          currentRevision: number;
+          hasMore: boolean;
+          events: SessionEvent[];
+          participants: UserProfile[];
+        }>(response);
+        for (const event of body.events) callbacks.onEvent(event);
+        revisions.set(normalized, body.revision);
+        callbacks.onPresence(body.participants);
+        connected = true;
+        callbacks.onStatus("connected");
+        schedule(body.hasMore ? 0 : 1_000);
+      } catch (error) {
+        connected = false;
+        callbacks.onStatus("error");
+        callbacks.onError?.(error instanceof Error ? error.message : "공유 세션을 동기화하지 못했습니다.");
+        schedule(3_000);
+      }
+    };
+
+    void poll();
+    return () => {
+      stopped = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }
   const current = getSocket();
 
   const join = async () => {
@@ -152,4 +208,5 @@ export function subscribeSharedSession(code: string, callbacks: SharedSessionCal
 export function disconnectRealtime() {
   socket?.disconnect();
   socket = undefined;
+  revisions.clear();
 }

@@ -6,7 +6,7 @@ import { errorResponse, HttpError, requireProfile, requireSameOrigin } from "@/s
 export async function POST(request: Request) {
   try {
     requireSameOrigin(request);
-    requireProfile(request, ["instructor", "admin"]);
+    await requireProfile(request, ["instructor", "admin"]);
     const body = (await request.json()) as { session?: TrainingSession; warnings?: RuleWarning[] };
     if (!body.session || !Array.isArray(body.warnings)) throw new HttpError("AI 코치 입력이 올바르지 않습니다.");
     if (!process.env.OPENAI_API_KEY || process.env.AI_PROVIDER === "mock") {

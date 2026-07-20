@@ -41,7 +41,7 @@ function HistoryContent() {
   const selected = records?.find((record) => record.id === selectedId);
 
   return (
-    <AppShell title="훈련 기록" subtitle="종료된 훈련 자동 기록 · 로컬 서버 SQLite">
+    <AppShell title="훈련 기록" subtitle="종료된 훈련 자동 기록">
       <div className="mx-auto max-w-7xl space-y-4 px-5 py-6">
         <div className="flex items-center justify-between">
           <h2 className="flex items-center gap-2 text-[18px] font-bold"><History size={18} /> 이전 훈련 목록 {records ? `(${records.length}건)` : ""}</h2>

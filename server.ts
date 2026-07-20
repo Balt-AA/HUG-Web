@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import next from "next";
 import { attachRealtimeServer } from "./src/server/realtime";
-import { getDb } from "./src/server/db";
+import { ensureDatabase } from "./src/server/db";
 
 const dev = process.env.NODE_ENV !== "production";
 const hostname = process.env.WEBHUG_HOST || "127.0.0.1";
@@ -11,7 +11,7 @@ async function main() {
   const app = next({ dev, hostname, port });
   const handle = app.getRequestHandler();
   await app.prepare();
-  getDb();
+  await ensureDatabase();
 
   const httpServer = createServer((request, response) => handle(request, response));
   const io = attachRealtimeServer(httpServer);

@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { UserProfile } from "@/domain/auth";
 import type { DetailedRole, Role } from "@/domain/types";
-import { getDb } from "./db";
+import { dbGet, dbRun } from "./db";
 
 export const SESSION_COOKIE = "webhug_session";
 const SESSION_HOURS = Number(process.env.WEBHUG_SESSION_HOURS || 12);
@@ -44,34 +44,34 @@ export function toProfile(row: UserRow): UserProfile {
   };
 }
 
-export function createLoginSession(userId: string) {
+export async function createLoginSession(userId: string) {
   const token = randomBytes(32).toString("base64url");
   const now = new Date();
   const expiresAt = new Date(now.getTime() + SESSION_HOURS * 60 * 60 * 1000);
-  getDb().prepare("insert into login_sessions (token_hash, user_id, expires_at, created_at) values (?, ?, ?, ?)")
-    .run(tokenHash(token), userId, expiresAt.toISOString(), now.toISOString());
+  await dbRun("insert into login_sessions (token_hash, user_id, expires_at, created_at) values (?, ?, ?, ?)",
+    tokenHash(token), userId, expiresAt.toISOString(), now.toISOString());
   return { token, expiresAt };
 }
 
-export function revokeLoginSession(token?: string) {
-  if (token) getDb().prepare("delete from login_sessions where token_hash = ?").run(tokenHash(token));
+export async function revokeLoginSession(token?: string) {
+  if (token) await dbRun("delete from login_sessions where token_hash = ?", tokenHash(token));
 }
 
-export function profileFromToken(token?: string): UserProfile | undefined {
+export async function profileFromToken(token?: string): Promise<UserProfile | undefined> {
   if (!token) return undefined;
-  const row = getDb().prepare(`
+  const row = await dbGet<UserRow>(`
     select u.id, u.username, u.display_name, u.role, u.detailed_roles, u.active
     from login_sessions s join users u on u.id = s.user_id
     where s.token_hash = ? and s.expires_at > ? and u.active = 1
-  `).get(tokenHash(token), new Date().toISOString()) as UserRow | undefined;
+  `, tokenHash(token), new Date().toISOString());
   return row ? toProfile(row) : undefined;
 }
 
-export function profileFromCookieHeader(cookieHeader?: string | null) {
+export async function profileFromCookieHeader(cookieHeader?: string | null) {
   return profileFromToken(parseCookies(cookieHeader)[SESSION_COOKIE]);
 }
 
-export function getRequestProfile(request: Request) {
+export async function getRequestProfile(request: Request) {
   return profileFromCookieHeader(request.headers.get("cookie"));
 }
 

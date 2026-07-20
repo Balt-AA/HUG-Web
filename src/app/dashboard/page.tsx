@@ -7,7 +7,7 @@ import { AuthGate } from "@/components/auth/AuthGate";
 import { AppShell } from "@/components/layout/AppShell";
 import { roleLabel } from "@/domain/auth";
 import type { ActiveTrainingSessionSummary } from "@/domain/types";
-import { fetchActiveTrainingSessions } from "@/lib/sharedSession";
+import { fetchActiveTrainingSessions, usesPollingSync } from "@/lib/sharedSession";
 import { useAuth } from "@/providers/AuthProvider";
 
 export default function DashboardPage() {
@@ -55,7 +55,7 @@ function Dashboard() {
           <div>
             <p className="text-[12px] font-bold text-tealops">{roleLabel[profile.role]}</p>
             <h2 className="mt-1 text-[25px] font-bold">{profile.displayName}</h2>
-            <p className="mt-2 text-[13px] text-slate-500">동기화 모드: 로컬 서버 실시간 협업</p>
+            <p className="mt-2 text-[13px] text-slate-500">동기화 모드: {usesPollingSync ? "클라우드 공유 동기화" : "로컬 서버 실시간 협업"}</p>
           </div>
           <div className="border-l-4 border-tealops bg-white px-4 py-3 text-[12px] leading-6">
             <p className="font-bold">세부 역할</p>

@@ -1,9 +1,12 @@
 import { cp, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { getDataDir, getDb } from "../src/server/db";
+import { getDataDir, getDb, usingRemoteDatabase } from "../src/server/db";
 
 async function main() {
+  if (usingRemoteDatabase()) {
+    throw new Error("Turso 데이터베이스는 Turso 대시보드 또는 CLI의 백업/덤프 기능으로 백업하세요.");
+  }
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const dataDir = getDataDir();
   const destination = resolve(dataDir, "backups", stamp);

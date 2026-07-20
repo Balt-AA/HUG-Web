@@ -5,17 +5,17 @@ import { createTrainingSession, listActiveTrainingSessions } from "@/server/trai
 
 export async function GET(request: Request) {
   try {
-    const profile = requireProfile(request, ["instructor", "admin"]);
-    return NextResponse.json({ sessions: listActiveTrainingSessions(profile) });
+    const profile = await requireProfile(request, ["instructor", "admin"]);
+    return NextResponse.json({ sessions: await listActiveTrainingSessions(profile) });
   } catch (error) { return errorResponse(error); }
 }
 
 export async function POST(request: Request) {
   try {
     requireSameOrigin(request);
-    const profile = requireProfile(request, ["instructor", "admin"]);
+    const profile = await requireProfile(request, ["instructor", "admin"]);
     const body = await request.json() as { session?: TrainingSession };
     if (!body.session?.settings) throw new Error("훈련 세션 정보가 필요합니다.");
-    return NextResponse.json(createTrainingSession(profile, body.session), { status: 201 });
+    return NextResponse.json(await createTrainingSession(profile, body.session), { status: 201 });
   } catch (error) { return errorResponse(error); }
 }

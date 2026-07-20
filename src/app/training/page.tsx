@@ -23,7 +23,7 @@ import type {
 } from "@/lib/aiClient";
 import { createId } from "@/lib/id";
 import { clearSession, loadSession, saveSession } from "@/lib/storage";
-import { createSharedSession, fetchSharedSession, sendSessionCommand, subscribeSharedSession } from "@/lib/sharedSession";
+import { createSharedSession, fetchSharedSession, sendSessionCommand, subscribeSharedSession, usesPollingSync } from "@/lib/sharedSession";
 import { useAuth } from "@/providers/AuthProvider";
 import { roleLabel, type UserProfile } from "@/domain/auth";
 import type {
@@ -443,8 +443,8 @@ function TrainingWorkspace() {
       subtitle={`${session.settings.teamName} · ${session.settings.mode} · 초기 2.6㎡${session.settings.sharedCode ? ` · 공유 ${session.settings.sharedCode}` : ""}`}
       actions={
         <div className="ml-2 flex flex-wrap gap-2">
-          {session.settings.sharedCode ? <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-2 text-[11px] font-bold ${syncStatus === "error" ? "border-red-200 bg-red-50 text-red-700" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}><Wifi size={13} /> {syncStatus === "syncing" ? "동기화 중" : syncStatus === "error" ? "동기화 오류" : "실시간 연결"}</span> : null}
-          {session.settings.sharedCode ? <span className="rounded-md border border-slate-200 bg-white px-2 py-2 text-[11px] font-bold" title={participants.map((member) => `${member.displayName}(${roleLabel[member.role]})`).join(", ")}>접속 {participants.length}명</span> : null}
+          {session.settings.sharedCode ? <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-2 text-[11px] font-bold ${syncStatus === "error" ? "border-red-200 bg-red-50 text-red-700" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}><Wifi size={13} /> {syncStatus === "syncing" ? "동기화 중" : syncStatus === "error" ? "동기화 오류" : usesPollingSync ? "클라우드 연결" : "실시간 연결"}</span> : null}
+          {session.settings.sharedCode ? <span className="rounded-md border border-slate-200 bg-white px-2 py-2 text-[11px] font-bold" title={participants.map((member) => `${member.displayName}(${roleLabel[member.role]})`).join(", ")}>{usesPollingSync ? "참여" : "접속"} {participants.length}명</span> : null}
           {profile?.role !== "trainee" ? <button onClick={callCoach} className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-3 py-2 text-[12px] font-bold">
             <Brain size={14} /> AI 코치
           </button> : null}
@@ -545,7 +545,7 @@ function StartForm({
         <div className="mt-5 border-t border-slate-200 pt-4 text-[11px] leading-5">
           <p><strong>{profile.displayName}</strong> · {roleLabel[profile.role]}</p>
           {profile.detailedRoles.map((role) => <p key={role} className="text-slate-600">{role}</p>)}
-          <p className="mt-2 text-slate-500">로컬 서버에 연결된 기기 간 실시간 동기화</p>
+          <p className="mt-2 text-slate-500">{usesPollingSync ? "클라우드에서 팀 변경사항 공유" : "로컬 서버에 연결된 기기 간 실시간 동기화"}</p>
         </div>
       </div>
       {profile.role !== "trainee" ? (

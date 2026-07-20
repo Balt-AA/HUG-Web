@@ -26,12 +26,16 @@ export function attachRealtimeServer(httpServer: HttpServer) {
     }
   });
 
-  io.use((socket, next) => {
-    const profile = profileFromCookieHeader(socket.handshake.headers.cookie);
-    if (!profile) return next(new Error("로그인이 필요합니다."));
-    socket.data.profile = profile;
-    socket.data.cookieHeader = socket.handshake.headers.cookie;
-    next();
+  io.use(async (socket, next) => {
+    try {
+      const profile = await profileFromCookieHeader(socket.handshake.headers.cookie);
+      if (!profile) return next(new Error("로그인이 필요합니다."));
+      socket.data.profile = profile;
+      socket.data.cookieHeader = socket.handshake.headers.cookie;
+      next();
+    } catch (error) {
+      next(error instanceof Error ? error : new Error("로그인 정보를 확인하지 못했습니다."));
+    }
   });
 
   const broadcastPresence = async (code: string) => {
@@ -42,11 +46,11 @@ export function attachRealtimeServer(httpServer: HttpServer) {
   };
 
   io.on("connection", (socket) => {
-    socket.on("session:join", (input: { code?: string }, ack?: Ack) => {
+    socket.on("session:join", async (input: { code?: string }, ack?: Ack) => {
       try {
-        const profile = profileFromCookieHeader(socket.data.cookieHeader);
+        const profile = await profileFromCookieHeader(socket.data.cookieHeader);
         if (!profile) throw new Error("로그인이 만료되었습니다.");
-        const joined = joinTrainingSession(profile, input.code || "");
+        const joined = await joinTrainingSession(profile, input.code || "");
         for (const room of socket.rooms) if (room.startsWith("training:")) socket.leave(room);
         socket.data.profile = profile;
         socket.data.sessionCode = joined.code;
@@ -58,12 +62,12 @@ export function attachRealtimeServer(httpServer: HttpServer) {
       }
     });
 
-    socket.on("session:command", (input: { code?: string; command?: SessionCommand }, ack?: Ack) => {
+    socket.on("session:command", async (input: { code?: string; command?: SessionCommand }, ack?: Ack) => {
       try {
-        const profile = profileFromCookieHeader(socket.data.cookieHeader);
+        const profile = await profileFromCookieHeader(socket.data.cookieHeader);
         if (!profile) throw new Error("로그인이 만료되었습니다.");
         if (!isSessionCommand(input.command)) throw new Error("올바르지 않은 훈련 변경 요청입니다.");
-        const result = applyTrainingCommand(profile, input.code || "", input.command);
+        const result = await applyTrainingCommand(profile, input.code || "", input.command);
         if (!result.duplicate) {
           const event: SessionEvent = { code: result.code, revision: result.revision, actor: profile.displayName, command: input.command };
           io.to(roomName(result.code)).emit("session:event", event);
