@@ -69,6 +69,28 @@ export function validateSession(session: TrainingSession): RuleWarning[] {
     }
   }
 
+  const placementZones = (session.customGymZones ?? []).filter((zone) => zone.kind === "placement");
+  for (const zone of placementZones) {
+    if (!zone.capacity || !zone.areaM2 || Math.abs(zone.areaM2 - zone.capacity * 2.6) > 0.05) {
+      warnings.push({
+        ruleId: "gym-zone-area",
+        severity: "critical",
+        message: `체육관 배치구역 면적 기준 오류: ${zone.label}`,
+        recommendedAction: "기존 구역을 삭제하고 수용인원을 선택해 1인당 2.6㎡ 기준으로 다시 생성하세요.",
+        targetId: zone.id
+      });
+    }
+  }
+  const allocatedGymArea = placementZones.reduce((sum, zone) => sum + (zone.areaM2 ?? 0), 0);
+  if (allocatedGymArea > 420) {
+    warnings.push({
+      ruleId: "gym-zone-total-area",
+      severity: "critical",
+      message: `체육관 배치구역 총면적 초과: ${allocatedGymArea.toFixed(1)}㎡ / 체육관 420㎡`,
+      recommendedAction: "통로·무대·창고 면적을 고려해 배치구역 수 또는 수용인원을 줄이세요."
+    });
+  }
+
   const spacesById = new Map(session.mapSpaces.map((space) => [space.id, space]));
   const placementByPerson = new Map<string, Placement>();
   for (const placement of session.placements) {
@@ -80,6 +102,7 @@ export function validateSession(session: TrainingSession): RuleWarning[] {
   }
 
   const medicalSpaces = session.mapSpaces.filter((space) => space.kind === "medical" || space.label.includes("양호"));
+  const isolationSpaces = new Set(session.resources.filter((resource) => resource.resourceType === "감염병 유증상자 격리실").map((resource) => resource.spaceId));
   const entranceSpaces = session.mapSpaces.filter((space) => ["정문", "후문"].includes(space.label));
   const toiletSpaces = session.mapSpaces.filter((space) => space.kind === "toilet");
   const petSpaces = new Set([
@@ -93,12 +116,12 @@ export function validateSession(session: TrainingSession): RuleWarning[] {
     const space = placement ? spacesById.get(placement.spaceId) : undefined;
     if (!space || !placement) continue;
 
-    if (person.vulnerabilityTags.includes("infection_risk") && space.kind !== "medical") {
+    if (person.vulnerabilityTags.includes("infection_risk") && !isolationSpaces.has(space.id)) {
       warnings.push({
         ruleId: "infection-separation",
         severity: "critical",
         message: `감염 의심자 일반공간 배치: 카드 ${person.deckNo} ${person.personLabel}`,
-        recommendedAction: "양호실 또는 별도 격리 가능 공간으로 배치하고 문서대장에 조치 내용을 기록하세요.",
+        recommendedAction: "보건실과 구분된 감염병 유증상자 격리실을 지정하고 그 공간으로 재배치하세요.",
         targetId: String(person.deckNo)
       });
     }

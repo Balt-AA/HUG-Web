@@ -1,16 +1,14 @@
-import { MapPinned, Plus } from "lucide-react";
+import { MapPinned } from "lucide-react";
 import { useMemo, useState } from "react";
 import { countPersonsInSpace, getSpaceCapacity } from "@/domain/ruleEngine";
 import type { EvacueePersonCard, Floor, Household, MapSpace as MapSpaceType, Placement, ResourcePlacement } from "@/domain/types";
-import { defaultRules } from "@/data/defaultRules";
 import { MapSpace } from "./MapSpace";
+import { ResourcePalette } from "./ResourcePalette";
 
 const tabs: Array<{ id: Floor | "ALL"; label: string }> = [
   { id: "1F", label: "학교 1층" },
   { id: "2F", label: "학교 2층" },
-  { id: "3F", label: "학교 3층" },
-  { id: "OUTDOOR", label: "운동장·체육관" },
-  { id: "ALL", label: "전체 현황" }
+  { id: "3F", label: "학교 3층" }
 ];
 
 export function TrainingMap({
@@ -105,25 +103,12 @@ export function TrainingMap({
           </div>
           <aside className="min-h-0 overflow-auto rounded-md border border-slate-200 bg-slate-50 p-3">
             <h3 className="text-[13px] font-bold">선택 공간</h3>
-            {selectedSpace ? (
-              <div className="mt-2 space-y-3 text-[12px]">
+            <div className="mt-2 space-y-3 text-[12px]">
+              {selectedSpace ? (
+                <>
                 <p className="font-bold text-[15px]">{selectedSpace.label}</p>
                 <p>수면 가능: {selectedSpace.allowSleeping ? "가능" : "금지"}</p>
                 <p>수용 기준: {getSpaceCapacity(selectedSpace, areaStandard)}명</p>
-                <div>
-                  <p className="mb-1 font-bold">자원 배치</p>
-                  <div className="grid grid-cols-2 gap-1">
-                    {defaultRules.resourceTypes.map((resource) => (
-                      <button
-                        key={resource}
-                        onClick={() => onAddResource(resource, selectedSpace.id)}
-                        className="inline-flex items-center justify-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-[11px] hover:border-tealops"
-                      >
-                        <Plus size={12} /> {resource}
-                      </button>
-                    ))}
-                  </div>
-                </div>
                 <div>
                   <p className="mb-1 font-bold">배치 목록</p>
                   {placements.filter((placement) => placement.spaceId === selectedSpace.id).map((placement) => (
@@ -132,10 +117,14 @@ export function TrainingMap({
                     </p>
                   ))}
                 </div>
+                </>
+              ) : <p className="text-[12px] leading-5 text-slate-500">공간을 클릭하면 수용정보와 배치목록이 표시됩니다.</p>}
+              <div className="border-t border-slate-200 pt-3">
+                <p className="mb-1 font-bold">자원 목록</p>
+                <p className="mb-2 text-[10px] leading-4 text-slate-500">아래 자원을 원하는 교실·보건실·사무공간으로 드래그하세요.</p>
+                <ResourcePalette />
               </div>
-            ) : (
-              <p className="mt-2 text-[12px] leading-5 text-slate-500">공간을 클릭하면 상세와 자원 배치 버튼이 표시됩니다.</p>
-            )}
+            </div>
           </aside>
         </div>
       )}

@@ -1,34 +1,35 @@
 import type { ScoreBreakdown } from "@/domain/types";
 
-const rows: Array<[keyof ScoreBreakdown, string, number]> = [
-  ["registration", "이재민 등록 완성도", 20],
-  ["placement", "공간배치 적정성", 25],
-  ["vulnerability", "취약자·감염·반려동물 배려", 20],
-  ["events", "이벤트 처리 적정성", 20],
-  ["ledger", "문서대장 기록 충실도", 10],
-  ["reflection", "훈련 종료 후 성찰 입력", 5]
-];
-
 export function ScorePanel({ score }: { score: ScoreBreakdown }) {
   return (
-    <div className="rounded-md border border-slate-200 bg-white p-3">
+    <div className="thin-scrollbar h-full overflow-auto rounded-md border border-slate-200 bg-white p-3">
       <div className="mb-3 flex items-end justify-between">
-        <h3 className="text-[14px] font-bold">자동 평가 점수</h3>
+        <div>
+          <h3 className="text-[14px] font-bold">평가표</h3>
+          <p className="mt-1 text-[11px] text-slate-500">공개된 카드와 실제 수기작성·배치 결과만 반영됩니다.</p>
+        </div>
         <p className="text-[24px] font-bold text-tealops">{score.total}<span className="text-[13px] text-slate-500">/100</span></p>
       </div>
-      <div className="space-y-2">
-        {rows.map(([key, label, max]) => (
-          <div key={key}>
-            <div className="mb-1 flex justify-between text-[11px]">
-              <span>{label}</span>
-              <span>{score[key]}/{max}</span>
-            </div>
-            <div className="h-2 rounded bg-slate-100">
-              <div className="h-2 rounded bg-tealops" style={{ width: `${Math.min(100, (Number(score[key]) / max) * 100)}%` }} />
-            </div>
+      {(["casePlacement", "eventHandling"] as const).map((section) => (
+        <section key={section} className="mb-4">
+          <div className="mb-2 flex items-center justify-between border-b border-slate-200 pb-2 text-[12px] font-bold">
+            <span>{section === "casePlacement" ? "사례배치" : "이벤트 처리"}</span>
+            <span>{score[section]}/50</span>
           </div>
-        ))}
-      </div>
+          <div className="space-y-2">
+            {score.criteria.filter((item) => item.section === section).map((item, index) => (
+              <div key={item.id} className="rounded border border-slate-200 p-2 text-[11px]">
+                <div className="flex gap-2">
+                  <span className="font-bold text-slate-500">{index + 1}.</span>
+                  <p className="min-w-0 flex-1 leading-4">{item.label}</p>
+                  <span className="font-bold text-tealops">{item.score}/5</span>
+                </div>
+                <p className="mt-1 pl-5 text-slate-500">{item.evidence}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }

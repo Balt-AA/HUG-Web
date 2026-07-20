@@ -13,7 +13,7 @@ export function buildDeck(
   }
 
   if (mode === "manual-events") {
-    return [...evacuees].sort((a, b) => a.deckNo - b.deckNo);
+    return [...evacuees, ...events].sort((a, b) => a.deckNo - b.deckNo);
   }
 
   return [...evacuees, ...events].sort((a, b) => a.deckNo - b.deckNo);

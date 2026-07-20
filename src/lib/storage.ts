@@ -5,12 +5,12 @@ const WBLT_KEY = "web-hug-wblt";
 
 export function saveSession(session: TrainingSession) {
   if (typeof window === "undefined") return;
-  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
 }
 
 export function loadSession(): TrainingSession | undefined {
   if (typeof window === "undefined") return undefined;
-  const raw = localStorage.getItem(SESSION_KEY);
+  const raw = sessionStorage.getItem(SESSION_KEY) ?? localStorage.getItem(SESSION_KEY);
   if (!raw) return undefined;
   try {
     return JSON.parse(raw) as TrainingSession;
@@ -21,6 +21,7 @@ export function loadSession(): TrainingSession | undefined {
 
 export function clearSession() {
   if (typeof window === "undefined") return;
+  sessionStorage.removeItem(SESSION_KEY);
   localStorage.removeItem(SESSION_KEY);
 }
 

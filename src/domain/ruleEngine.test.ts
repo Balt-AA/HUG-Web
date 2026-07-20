@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { validateSession } from "./ruleEngine";
 import { scoreSession } from "./scoring";
+import { createCapacityZone } from "./gym";
 import type { TrainingSession } from "./types";
 
 function baseSession(): TrainingSession {
@@ -10,6 +12,7 @@ function baseSession(): TrainingSession {
       teamName: "테스트",
       actorName: "tester",
       role: "trainee",
+      detailedRoles: [],
       mode: "기본",
       areaStandard: "initial",
       deckMode: "integrated",
@@ -21,8 +24,8 @@ function baseSession(): TrainingSession {
     registeredDeckNos: [],
     households: [{ householdNo: 1, memberDeckNos: [1, 2], householdHeadText: "홍길동", memberCount: 2, specialNotes: "", registrationStatus: "registered" }],
     evacueeCards: [
-      { type: "evacuee", deckNo: 1, householdNo: 1, personLabel: "홍길동", age: 80, sex: "남", relationshipText: "세대주", householdText: "1세대", specialNotes: "고령", vulnerabilityTags: ["elderly"], rawText: "" },
-      { type: "evacuee", deckNo: 2, householdNo: 1, personLabel: "홍길순", age: 78, sex: "여", relationshipText: "배우자", householdText: "1세대", specialNotes: "기침과 고열", vulnerabilityTags: ["infection_risk"], rawText: "" }
+      { type: "evacuee", deckNo: 1, householdNo: 1, personLabel: "홍길동", age: 80, sex: "남", relationshipText: "세대주", householdText: "1세대", specialNotes: "고령", vulnerabilityTags: ["elderly"], residenceStatus: "destroyed", rawText: "" },
+      { type: "evacuee", deckNo: 2, householdNo: 1, personLabel: "홍길순", age: 78, sex: "여", relationshipText: "배우자", householdText: "1세대", specialNotes: "기침과 고열", vulnerabilityTags: ["infection_risk"], residenceStatus: "destroyed", rawText: "" }
     ],
     events: [],
     mapSpaces: [
@@ -34,6 +37,8 @@ function baseSession(): TrainingSession {
       { id: "p1", targetType: "household", targetId: "1", spaceId: "room", createdAt: new Date().toISOString() }
     ],
     resources: [],
+    registrations: [],
+    customGymZones: [],
     complaints: [],
     decisionLogs: [],
     instructorMemo: "",
@@ -66,7 +71,8 @@ test("공개되지 않은 이벤트는 대장 누락 경고를 만들지 않는�
       content: "접수처가 필요합니다.",
       category: "접수",
       expectedActions: ["접수처 지정"],
-      relatedResources: ["접수처"],
+      relatedResources: ["접수대"],
+      actionMode: "placement",
       rawText: "EVENT 1"
     }
   ];
@@ -81,4 +87,24 @@ test("카드 공개 전 자동 평가는 0점에서 시작한다", () => {
   session.complaints = [];
   const score = scoreSession(session);
   assert.equal(score.total, 0);
+});
+
+test("공개 데모 seed는 25가구 104명과 이벤트 45개로 구성된다", () => {
+  const evacuees = JSON.parse(readFileSync(new URL("../../public/seed/evacueeCards.json", import.meta.url), "utf8")) as Array<{ deckNo: number; residenceStatus: string }>;
+  const households = JSON.parse(readFileSync(new URL("../../public/seed/households.json", import.meta.url), "utf8")) as unknown[];
+  const events = JSON.parse(readFileSync(new URL("../../public/seed/events.json", import.meta.url), "utf8")) as Array<{ actionMode: string }>;
+  assert.equal(evacuees.length, 104);
+  assert.equal(households.length, 25);
+  assert.equal(events.length, 45);
+  assert.equal(Math.max(...evacuees.map((card) => card.deckNo)), 124);
+  assert.equal(evacuees.filter((card) => card.residenceStatus === "temporary").length, 30);
+  assert.equal(evacuees.filter((card) => card.residenceStatus !== "temporary").length, 74);
+  assert.ok(events.every((event) => ["placement", "record_only"].includes(event.actionMode)));
+});
+
+test("체육관 배치구역은 인원당 2.6제곱미터로 계산된다", () => {
+  const zone = createCapacityZone(5, { x: 50, y: 50 });
+  assert.equal(zone.capacity, 5);
+  assert.equal(zone.areaM2, 13);
+  assert.ok(zone.w > 0 && zone.h > 0);
 });

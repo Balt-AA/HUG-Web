@@ -2,6 +2,18 @@ export type Role = "trainee" | "instructor" | "admin";
 
 export type CardType = "evacuee" | "event";
 
+export type ResidenceStatus = "destroyed" | "half_damaged" | "partial_damaged" | "temporary";
+
+export type EventActionMode = "placement" | "record_only";
+
+export type DetailedRole =
+  | "세대 공간배치담당1"
+  | "세대 공간배치담당2"
+  | "세대 공간배치담당3"
+  | "이벤트 카드 처리1"
+  | "이벤트 카드 처리2"
+  | "이벤트 카드 처리3";
+
 export type Floor = "1F" | "2F" | "3F" | "OUTDOOR" | "GYM";
 
 export type EventCategory =
@@ -36,6 +48,7 @@ export interface EvacueePersonCard {
   householdText: string;
   specialNotes: string;
   vulnerabilityTags: string[];
+  residenceStatus: ResidenceStatus;
   rawText: string;
 }
 
@@ -48,6 +61,7 @@ export interface EventCard {
   expectedActions: string[];
   suggestedLedgerText?: string;
   relatedResources?: string[];
+  actionMode: EventActionMode;
   rawText: string;
 }
 
@@ -118,6 +132,33 @@ export interface ComplaintLog {
   note?: string;
 }
 
+export interface EvacueeRegistrationEntry {
+  id: string;
+  deckNo?: number;
+  householdNo?: number;
+  personLabel: string;
+  age?: number;
+  sex?: EvacueePersonCard["sex"];
+  contact: string;
+  address: string;
+  evacuationReason: string;
+  assignee: string;
+  specialNotes: string;
+  createdAt: string;
+}
+
+export interface CustomGymZone {
+  id: string;
+  kind: "passage" | "placement";
+  label: string;
+  capacity?: number;
+  areaM2?: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface DecisionLog {
   id: string;
   at: string;
@@ -137,8 +178,10 @@ export interface DecisionLog {
 
 export interface TrainingSettings {
   teamName: string;
+  sharedCode?: string;
   actorName: string;
   role: Role;
+  detailedRoles: DetailedRole[];
   mode: "기본" | "평가" | "자유연습";
   areaStandard: "initial" | "recovery";
   deckMode: "integrated" | "evacuees-first" | "manual-events";
@@ -146,24 +189,39 @@ export interface TrainingSettings {
   startedAt: string;
 }
 
+export type ResourceType =
+  | "감염병 유증상자 격리실"
+  | "운영본부"
+  | "직원공간"
+  | "외부인 접견장소"
+  | "의료지원장소(보건실)"
+  | "반려동물 구역"
+  | "화장실(일반인용)"
+  | "화장실(장애인용)"
+  | "샤워실"
+  | "목욕탕"
+  | "탈의실"
+  | "세탁실"
+  | "공용 전화기"
+  | "우편소"
+  | "공용 휴게실"
+  | "흡연구역"
+  | "텔레비전"
+  | "컴퓨터"
+  | "배식장소"
+  | "접수대"
+  | "정보게시판"
+  | "불편접수처"
+  | "구호차량 주차장"
+  | "구호물자 보관장소"
+  | "쓰레기 분리수거장";
+
 export interface ResourcePlacement {
   id: string;
-  resourceType:
-    | "임시화장실"
-    | "샤워부스"
-    | "목욕탕"
-    | "배식장소"
-    | "물자보관소"
-    | "게시판"
-    | "접수처"
-    | "휴게실"
-    | "흡연구역"
-    | "반려동물 구역"
-    | "쓰레기장"
-    | "임시전화"
-    | "임시우편소"
-    | "메일박스";
+  resourceType: ResourceType;
   spaceId: string;
+  x?: number;
+  y?: number;
   createdAt: string;
 }
 
@@ -186,6 +244,8 @@ export interface TrainingSession {
   mapSpaces: MapSpace[];
   placements: Placement[];
   resources: ResourcePlacement[];
+  registrations: EvacueeRegistrationEntry[];
+  customGymZones: CustomGymZone[];
   complaints: ComplaintLog[];
   decisionLogs: DecisionLog[];
   instructorMemo: string;
@@ -194,13 +254,19 @@ export interface TrainingSession {
 }
 
 export interface ScoreBreakdown {
-  registration: number;
-  placement: number;
-  vulnerability: number;
-  events: number;
-  ledger: number;
-  reflection: number;
+  casePlacement: number;
+  eventHandling: number;
   total: number;
+  criteria: EvaluationCriterion[];
+}
+
+export interface EvaluationCriterion {
+  id: string;
+  section: "casePlacement" | "eventHandling";
+  label: string;
+  maxScore: 5;
+  score: number;
+  evidence: string;
 }
 
 export interface AarReportData {

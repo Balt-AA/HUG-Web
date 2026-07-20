@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
+import { AuthGate } from "@/components/auth/AuthGate";
 import { AarReport } from "@/components/feedback/AarReport";
 import { generateAar } from "@/domain/aar";
 import type { TrainingSession } from "@/domain/types";
@@ -27,6 +28,10 @@ const questions = [
 ] as const;
 
 export default function AarPage() {
+  return <AuthGate><AarContent /></AuthGate>;
+}
+
+function AarContent() {
   const [session, setSession] = useState<TrainingSession | undefined>();
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [saved, setSaved] = useState(false);

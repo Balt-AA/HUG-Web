@@ -61,7 +61,8 @@ export function aarToMarkdown(report: AarReportData): string {
 
 ## 자동 평가
 - 총점: ${report.score.total}/100
-- 등록 ${report.score.registration}/20, 배치 ${report.score.placement}/25, 취약자 ${report.score.vulnerability}/20, 이벤트 ${report.score.events}/20, 대장 ${report.score.ledger}/10, 성찰 ${report.score.reflection}/5
+- 사례배치 ${report.score.casePlacement}/50, 이벤트 처리 ${report.score.eventHandling}/50
+${report.score.criteria.map((item) => `- ${item.label}: ${item.score}/5 (${item.evidence})`).join("\n")}
 
 ## 주요 위반 및 권고
 ${report.warnings.map((warning) => `- [${warning.severity}] ${warning.message} (${warning.recommendedAction})`).join("\n") || "- 주요 경고 없음"}
