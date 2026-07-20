@@ -254,6 +254,23 @@ export interface TrainingSession {
   completedAt?: string;
 }
 
+export interface ActiveTrainingSessionSummary {
+  code: string;
+  teamName: string;
+  mode: TrainingSettings["mode"];
+  instructorName: string;
+  startedAt: string;
+  updatedAt: string;
+  revision: number;
+  memberCount: number;
+  traineeCount: number;
+  revealedCards: number;
+  totalCards: number;
+  registeredEvacuees: number;
+  handledEvents: number;
+  totalEvents: number;
+}
+
 export interface ScoreBreakdown {
   casePlacement: number;
   eventHandling: number;

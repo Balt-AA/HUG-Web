@@ -1,7 +1,14 @@
 import { NextResponse } from "next/server";
 import type { TrainingSession } from "@/domain/types";
 import { errorResponse, requireProfile, requireSameOrigin } from "@/server/http";
-import { createTrainingSession } from "@/server/trainingRepository";
+import { createTrainingSession, listActiveTrainingSessions } from "@/server/trainingRepository";
+
+export async function GET(request: Request) {
+  try {
+    const profile = requireProfile(request, ["instructor", "admin"]);
+    return NextResponse.json({ sessions: listActiveTrainingSessions(profile) });
+  } catch (error) { return errorResponse(error); }
+}
 
 export async function POST(request: Request) {
   try {

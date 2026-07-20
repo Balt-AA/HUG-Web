@@ -113,6 +113,23 @@ function TrainingWorkspace() {
       ]) as [EventCard[], EvacueePersonCard[], Household[], MapSpace[]];
       const nextSeed = { events, evacuees, households, mapSpaces };
       setSeed(nextSeed);
+      const requestedCode = new URLSearchParams(window.location.search).get("code")?.trim().toUpperCase();
+      if (requestedCode) {
+        try {
+          const remote = await fetchSharedSession(requestedCode);
+          if (!remote) {
+            setJoinError("해당 공유 코드의 훈련 세션을 찾을 수 없습니다.");
+            setSession(undefined);
+            return;
+          }
+          setSession(normalizeSession(remote, nextSeed));
+          setSyncStatus("synced");
+        } catch (reason) {
+          setJoinError(reason instanceof Error ? reason.message : "공유 세션에 입장하지 못했습니다.");
+          setSession(undefined);
+        }
+        return;
+      }
       const stored = loadSession();
       if (!stored) {
         setSession(undefined);
@@ -236,6 +253,7 @@ function TrainingWorkspace() {
       const created = await createSharedSession(next);
       setSession(normalizeSession(created, seed));
       setSyncStatus("synced");
+      if (created.settings.sharedCode) router.replace(`/training?code=${encodeURIComponent(created.settings.sharedCode)}`);
     } catch (reason) {
       setSyncStatus("error");
       setJoinError(reason instanceof Error ? reason.message : "공유 훈련을 생성하지 못했습니다.");
@@ -258,6 +276,7 @@ function TrainingWorkspace() {
       }
       setSession(normalizeSession(remote, seed));
       setSyncStatus("synced");
+      router.replace(`/training?code=${encodeURIComponent(normalizedCode)}`);
     } catch (reason) {
       setJoinError(reason instanceof Error ? reason.message : "공유 세션에 입장하지 못했습니다.");
     }
@@ -269,6 +288,7 @@ function TrainingWorkspace() {
     setSession(undefined);
     setCoach(undefined);
     setParticipants([]);
+    router.replace("/training");
   }
 
   function drawCard() {

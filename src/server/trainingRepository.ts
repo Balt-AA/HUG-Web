@@ -1,7 +1,7 @@
 import type { UserProfile } from "@/domain/auth";
 import { applySessionCommand, type SessionCommand } from "@/domain/sessionCommands";
 import { buildTrainingRecord, type TrainingRecord } from "@/domain/trainingRecord";
-import type { TrainingSession } from "@/domain/types";
+import type { ActiveTrainingSessionSummary, TrainingSession } from "@/domain/types";
 import { getDb } from "./db";
 import { newId } from "./auth";
 
@@ -11,6 +11,18 @@ interface SessionRow {
   state_json: string;
   revision: number;
   completed_at: string | null;
+}
+
+interface ActiveSessionRow {
+  code: string;
+  team_name: string;
+  state_json: string;
+  revision: number;
+  started_at: string;
+  updated_at: string;
+  instructor_name: string;
+  member_count: number;
+  trainee_count: number;
 }
 
 export class TrainingError extends Error {
@@ -61,10 +73,55 @@ export function createTrainingSession(profile: UserProfile, session: TrainingSes
   return { code, revision: 0, session };
 }
 
+export function listActiveTrainingSessions(profile: UserProfile): ActiveTrainingSessionSummary[] {
+  if (profile.role === "trainee") throw new TrainingError("진행 중 훈련 현황은 강사와 관리자만 열람할 수 있습니다.", 403);
+  const rows = getDb().prepare(`
+    select
+      sessions.code,
+      sessions.team_name,
+      sessions.state_json,
+      sessions.revision,
+      sessions.started_at,
+      sessions.updated_at,
+      creators.display_name as instructor_name,
+      (select count(*) from training_members members where members.session_id = sessions.id) as member_count,
+      (select count(*)
+        from training_members members
+        join users on users.id = members.user_id
+        where members.session_id = sessions.id and users.role = 'trainee') as trainee_count
+    from training_sessions sessions
+    join users creators on creators.id = sessions.created_by
+    where sessions.completed_at is null
+    order by sessions.updated_at desc
+  `).all() as ActiveSessionRow[];
+
+  return rows.map((row) => {
+    const session = JSON.parse(row.state_json) as TrainingSession;
+    const handledEvents = session.complaints.filter((complaint) => complaint.status === "완료" || complaint.status === "보류").length;
+    return {
+      code: row.code,
+      teamName: row.team_name,
+      mode: session.settings.mode,
+      instructorName: row.instructor_name,
+      startedAt: row.started_at,
+      updatedAt: row.updated_at,
+      revision: row.revision,
+      memberCount: row.member_count,
+      traineeCount: row.trainee_count,
+      revealedCards: session.revealedDeckNos.length,
+      totalCards: session.deck.length,
+      registeredEvacuees: session.registrations.length,
+      handledEvents,
+      totalEvents: session.events.length
+    };
+  });
+}
+
 export function joinTrainingSession(profile: UserProfile, rawCode: string) {
   const code = normalizeTrainingCode(rawCode);
   const row = sessionRow(code);
   if (!row) throw new TrainingError("해당 공유 코드의 훈련 세션을 찾을 수 없습니다.", 404);
+  if (row.completed_at) throw new TrainingError("이미 종료된 훈련입니다. 훈련 기록에서 확인하세요.", 409);
   addMember(row.id, profile.id);
   return { code: row.code, revision: row.revision, session: JSON.parse(row.state_json) as TrainingSession };
 }

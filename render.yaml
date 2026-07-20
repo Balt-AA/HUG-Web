@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: web-hug
+    runtime: node
+    region: singapore
+    plan: starter
+    numInstances: 1
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    autoDeployTrigger: off
+    healthCheckPath: /api/health
+    envVars:
+      - key: WEBHUG_HOST
+        value: 0.0.0.0
+      - key: WEBHUG_DATA_DIR
+        value: /var/data/web-hug
+      - key: WEBHUG_SESSION_HOURS
+        value: 12
+      - key: AI_PROVIDER
+        value: mock
+      - key: WEBHUG_BOOTSTRAP_ADMIN_PASSWORD
+        sync: false
+    disk:
+      name: web-hug-data
+      mountPath: /var/data/web-hug
+      sizeGB: 1

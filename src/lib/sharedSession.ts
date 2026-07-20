@@ -1,7 +1,7 @@
 import { io, type Socket } from "socket.io-client";
 import type { UserProfile } from "@/domain/auth";
 import type { SessionCommand, SessionEvent } from "@/domain/sessionCommands";
-import type { TrainingSession } from "@/domain/types";
+import type { ActiveTrainingSessionSummary, TrainingSession } from "@/domain/types";
 
 type ConnectionStatus = "connecting" | "connected" | "error";
 
@@ -46,6 +46,11 @@ export async function createSharedSession(session: TrainingSession): Promise<Tra
     body: JSON.stringify({ session })
   });
   return (await responseBody<{ session: TrainingSession }>(response)).session;
+}
+
+export async function fetchActiveTrainingSessions(): Promise<ActiveTrainingSessionSummary[]> {
+  const response = await fetch("/api/training", { cache: "no-store" });
+  return (await responseBody<{ sessions: ActiveTrainingSessionSummary[] }>(response)).sessions;
 }
 
 export async function fetchSharedSession(code: string): Promise<TrainingSession | undefined> {
