@@ -1,35 +1,148 @@
 # Web-HUG
 
-AI 기반 임시주거시설 운영 도상훈련 웹 프로그램.
+AI 기반 임시주거시설 운영 도상훈련 웹 프로그램입니다. 한 대의 Mac에서 Next.js, Socket.IO, SQLite를 실행하고 최대 15명 내외가 같은 훈련 세션에 실시간으로 참여하는 구성을 기본으로 합니다.
 
-## 실행
+## 시스템 구성
+
+- Next.js App Router UI와 API
+- Socket.IO 훈련 방과 접속자 현황
+- SQLite WAL 기반 계정, 훈련 세션, 명령 기록, AAR, 설문 저장
+- HttpOnly 쿠키 로그인과 교육생, 강사, 관리자 권한
+- 서버 로컬 파일 기반 오리엔테이션 동영상과 PDF
+- 브라우저에는 현재 보고 있는 세션 사본만 보관
+- 외부 접속은 Cloudflare Tunnel 사용, 공유기 포트 개방 불필요
+
+훈련 변경은 세션 전체를 덮어쓰지 않고 카드 공개, 등록 수정, 자원 배치 같은 명령 단위로 서버에 저장됩니다. SQLite 트랜잭션이 명령 순서를 정하고 Socket.IO가 같은 공유 코드의 참가자에게 결과를 전파합니다.
+
+## 요구 환경
+
+- macOS
+- Node.js 24 LTS 이상
+- npm
+- 외부 접속 시 `cloudflared`
+
+## 최초 실행
 
 ```bash
 npm install
+cp .env.example .env.local
+npm test
+npm run build
+npm start
+```
+
+브라우저에서 [http://127.0.0.1:3000](http://127.0.0.1:3000)을 엽니다.
+
+최초 실행 시 관리자 계정 `admin`이 한 번 생성됩니다. `.env.local`의 `WEBHUG_BOOTSTRAP_ADMIN_PASSWORD`가 비어 있으면 임의 비밀번호가 다음 파일에 저장됩니다.
+
+```txt
+data/bootstrap-admin.txt
+```
+
+이 파일은 소유자만 읽을 수 있는 권한으로 생성됩니다. 로그인한 다음 `계정 관리`에서 관리자 비밀번호를 변경하고 강사 및 교육생 계정을 만드십시오. 비밀번호는 scrypt 해시로만 DB에 저장됩니다.
+
+## 개발 실행
+
+```bash
 npm run dev
 ```
 
-브라우저에서 `http://localhost:3000`을 열면 됩니다.
+코드 변경을 감지해 서버를 다시 시작합니다. 개발 서버와 프로덕션 서버 모두 `server.ts`가 Next.js와 Socket.IO를 하나의 포트에서 실행합니다.
 
-## 주요 기능
+## 교육생 접속
 
-- 이재민·이벤트 분리 카드덱과 카드 유형별 색상
-- 학교 외관·내부 배치를 전환하는 3D 캠퍼스 현황
-- 학교 층별·체육관·운동장 인터랙티브 도면
-- 체육관 1인당 2.6㎡ 수용면적 기반 배치구역
-- 수기 이재민 등록 현황과 수기 불편 접수·처리 대장
-- 세대·개인·운영 자원 드래그 앤 드롭 및 재배치
-- 아이디/비밀번호 로그인과 교육생·강사·관리자 권한
-- 팀 공유 코드 기반 4~5인 실시간 협업
-- 관리자 계정 생성·수정·비활성화·삭제
-- 룰 기반 운영 검증
-- AI 코치 또는 mock 피드백
-- 자동 AAR 보고서
-- WBLT 평가 설문 CSV export
+### 같은 네트워크
 
-## 데이터 수정
+`.env.local`에서 다음 값을 사용합니다.
 
-seed data는 다음 파일에 있습니다.
+```env
+WEBHUG_HOST=0.0.0.0
+PORT=3000
+```
+
+서버를 다시 시작한 뒤 Mac의 로컬 IP를 확인합니다.
+
+```bash
+ipconfig getifaddr en0
+```
+
+교육생은 `http://MAC_IP:3000`으로 접속합니다. macOS 방화벽이 Node.js의 수신 연결을 물으면 허용합니다.
+
+### 인터넷에서 접속
+
+테스트용 임시 주소:
+
+```bash
+brew install cloudflared
+cloudflared tunnel --protocol http2 --url http://127.0.0.1:3000
+```
+
+출력되는 `https://...trycloudflare.com` 주소 하나를 참가자에게 공유합니다. 임시 터널은 프로세스를 종료하면 주소가 사라지므로 실제 교육에는 고정 도메인의 Named Tunnel을 권장합니다.
+
+고정 주소 구성:
+
+```bash
+cloudflared tunnel login
+cloudflared tunnel create web-hug
+cloudflared tunnel route dns web-hug hug.example.org
+```
+
+[`ops/cloudflared/config.yml.example`](ops/cloudflared/config.yml.example)을 `~/.cloudflared/config.yml`로 옮겨 터널 ID, 인증서 경로, 도메인을 입력한 뒤 실행합니다.
+
+```bash
+cloudflared tunnel run web-hug
+```
+
+공유기에서 3000번 포트를 직접 개방하지 마십시오. 관리자 계정은 강한 비밀번호를 사용하고 macOS와 Node.js 보안 업데이트를 유지하십시오.
+
+## 자동 시작
+
+먼저 프로덕션 빌드를 만든 다음 현재 사용자용 LaunchAgent를 설치합니다.
+
+```bash
+npm run build
+npm run service:install
+```
+
+Mac 로그인 시 서버가 자동으로 시작되고 비정상 종료 시 재시작됩니다. 로그는 `~/Library/Logs/WebHUG/`에 저장됩니다.
+
+```bash
+npm run service:remove
+```
+
+Named Tunnel도 항상 켜둘 경우 `cloudflared`를 별도 LaunchAgent 또는 Homebrew 서비스로 등록합니다.
+
+## 백업과 복원
+
+실행 중에도 안전한 SQLite 온라인 백업을 만들 수 있습니다.
+
+```bash
+npm run backup
+```
+
+백업은 `data/backups/날짜-시간/`에 DB와 업로드 자료를 저장합니다. 추가로 `data` 폴더 전체를 외장 저장장치에 주기적으로 복사하십시오.
+
+복원할 때는 서버를 종료하고 선택한 백업의 `web-hug.db`와 `uploads`를 `data/` 아래에 되돌린 뒤 서버를 시작합니다.
+
+## 계정과 권한
+
+- 교육생: 계정에 지정된 세대 공간배치 또는 이벤트 처리 메뉴
+- 강사: 훈련 생성, 카드 공개, 전체 현황, 종료와 AAR
+- 관리자: 강사 권한과 계정, seed, 교육 자료 관리
+
+관리자는 `/admin/accounts`에서 계정을 생성, 수정, 비활성화하고 비밀번호를 재설정할 수 있습니다. 비밀번호는 8자 이상이어야 합니다.
+
+## 훈련 진행
+
+1. 강사가 공유 코드를 정해 새 훈련을 생성합니다.
+2. 교육생은 발급받은 계정으로 로그인하고 공유 코드로 입장합니다.
+3. 강사가 카드를 공개하면 같은 세션의 모든 화면에 즉시 반영됩니다.
+4. 세대 담당자는 이재민 현황을 직접 작성하고 학교, 체육관, 운동장에 세대와 자원을 배치합니다.
+5. 이벤트 담당자는 불편 접수 처리 대장을 직접 작성하고 필요한 자원을 배치합니다.
+6. 강사 화면에서 접속 인원, 전체 도면, 운영 검증과 의사결정 로그를 확인합니다.
+7. 강사가 훈련을 종료하면 서버가 기록과 AAR을 보존합니다.
+
+## 훈련 데이터
 
 ```txt
 public/seed/events.json
@@ -38,104 +151,36 @@ public/seed/evacueeCards.json
 public/seed/mapSpaces.json
 ```
 
-현재 기본 seed는 첨부 PDF에서 판독한 카드 중 사례번호 124번까지를 사용합니다. 25가구 104명(이재민 74명, 일시대피 여행객 30명)과 이벤트카드 45개로 구성되어 있습니다. 이재민 카드는 완파·반파·부분파손·일시대피자, 이벤트 카드는 배치 필요·처리 기록 유형이 구조화되어 있습니다.
-
-관리자 화면에서 JSON/CSV import/export를 할 수 있습니다. 브라우저 보안상 관리자 화면의 편집 내용은 파일에 직접 저장되지 않으므로, export한 JSON을 seed 파일에 반영해 운용합니다.
-
-## 훈련 진행
-
-1. 계정으로 로그인합니다. 강사 또는 관리자가 팀 공유 코드를 포함한 훈련을 생성합니다.
-2. 교육생은 전달받은 공유 코드로 입장합니다. 계정의 세부 역할에 맞는 메뉴만 표시됩니다.
-3. 강사·관리자가 `다음 카드 공개`로 이재민 카드와 이벤트 카드를 공개합니다.
-4. 이재민 카드에서 수기 등록행을 시작하고 등록 현황의 항목을 직접 작성합니다. 같은 세대 카드가 모두 공개되면 세대 행을 도면으로 드래그해 배치할 수 있습니다.
-5. 이벤트 카드에서 수기 접수행을 시작하고 접수 내용, 담당, 처리결과와 상태를 직접 작성합니다.
-6. 전체도면, 학교층별 도면, 체육관 도면, 운동장 도면, 이재민 등록현황, 불편접수처리대장 탭을 오가며 훈련합니다.
-7. 자원 목록의 운영 자원을 도면으로 드래그해 배치하고, 설치된 자원을 다시 드래그해 재배치합니다.
-8. 체육관에서는 통로를 직접 지정하고, 배치구역은 수용인원을 선택해 `인원 × 2.6㎡` 크기로 생성합니다.
-9. 운영 검증 탭에서 수용면적, 금지구역, 취약자, 감염 의심자, 반려동물, 이벤트 처리 경고와 50+50점 평가표를 확인합니다.
-10. `훈련 종료`를 누르면 AAR 화면에서 점수, 위반사항, 미처리 이벤트, 잘한 점, 개선점, 권고사항을 확인하고 export합니다.
-
-## 로컬 데모 계정
-
-Supabase 환경변수가 없으면 같은 브라우저의 여러 탭에서 로그인과 실시간 동기화를 시험할 수 있습니다.
-
-| 권한 | 아이디 | 비밀번호 |
-| --- | --- | --- |
-| 관리자 | `admin` | `admin1234` |
-| 강사 | `instructor` | `instructor1234` |
-| 교육생 | `trainee1` ~ `trainee4` | `trainee1234` |
-
-로컬 계정 비밀번호는 브라우저에 SHA-256 해시로 저장됩니다. 이 모드는 개발 확인용이며, 외부 배포의 다중 기기 협업에는 Supabase를 사용합니다.
-
-## Supabase 실시간 협업 설정
-
-1. Supabase 프로젝트를 생성합니다.
-2. SQL Editor에서 [`supabase/schema.sql`](supabase/schema.sql)을 실행합니다.
-3. Authentication에서 첫 관리자 사용자를 `admin@webhug.local` 이메일로 생성하고 이메일을 확인 처리합니다.
-4. 생성된 사용자 UUID로 관리자 프로필을 등록합니다.
-
-```sql
-insert into public.profiles (id, username, display_name, role)
-values ('AUTH_USER_UUID', 'admin', '시스템 관리자', 'admin');
-```
-
-5. `.env.local` 또는 Vercel 환경변수를 설정합니다.
-
-```env
-NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_ANON_KEY
-SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVICE_ROLE_KEY
-```
-
-`SUPABASE_SERVICE_ROLE_KEY`는 브라우저에 전달되지 않으며 `/api/accounts`의 관리자 계정 작업에서만 사용됩니다. 설정 후 관리자는 `/admin/accounts`에서 나머지 교육생·강사 계정을 생성할 수 있습니다.
+기본 seed는 사례번호 124번까지 25가구 104명, 이재민 74명, 일시대피 여행객 30명과 이벤트 45개로 구성됩니다. 관리자 화면에서 JSON과 CSV를 검토하고 내보낼 수 있습니다.
 
 ## AI 설정
 
-`OPENAI_API_KEY`가 없거나 `AI_PROVIDER=mock`이면 mock 피드백으로 작동합니다.
+기본값은 외부 전송이 없는 Mock AI입니다.
 
 ```env
-OPENAI_API_KEY=
 AI_PROVIDER=mock
+OPENAI_API_KEY=
 ```
 
-키를 넣고 `AI_PROVIDER`를 mock이 아닌 값으로 설정하면 `/api/coach`가 OpenAI Responses API를 호출하고, 실패하면 mock 피드백으로 되돌아갑니다.
+실제 API를 사용할 때만 키와 제공자를 설정합니다. 룰 엔진 점수와 핵심 경고는 AI와 무관하게 로컬에서 계산됩니다.
 
-## 공개 데모 배포
-
-권장 배포처는 Vercel입니다. 이 저장소에는 Vercel 공개 데모용 설정이 포함되어 있습니다.
+## 저장 위치
 
 ```txt
-vercel.json
-.env.example
-.vercelignore
+data/web-hug.db          계정, 훈련, AAR, 설문
+data/uploads/            동영상과 PDF
+data/backups/            수동 백업
+data/bootstrap-admin.txt 최초 관리자 정보
 ```
 
-Vercel 프로젝트 설정:
-
-```txt
-Framework Preset: Next.js
-Install Command: npm install
-Build Command: npm run build
-Environment Variables:
-  AI_PROVIDER=mock
-  NEXT_PUBLIC_SUPABASE_URL=...
-  NEXT_PUBLIC_SUPABASE_ANON_KEY=...
-  SUPABASE_SERVICE_ROLE_KEY=...
-```
-
-`OPENAI_API_KEY`는 공개 데모에서는 비워둘 수 있습니다. 카드·지도 seed는 정적 JSON을 사용하며 계정, 공유 훈련 상태, 접속자 상태는 Supabase Auth·Database·Realtime을 사용합니다.
-
-배포 전 로컬 확인:
-
-```bash
-npm run check:deploy
-```
-
-GitHub 저장소를 Vercel의 `Add New Project`에서 연결하면 기본 URL이 생성됩니다. 배포 후에는 관리자·강사·교육생 계정으로 각각 로그인하고, 같은 공유 코드에 입장해 카드 공개와 대장·지도 변경이 실시간으로 반영되는지 확인합니다.
+`data/`와 `.env.local`은 Git에 포함되지 않습니다.
 
 ## 검증
 
 ```bash
 npm test
+npx tsc --noEmit
 npm run build
 ```
+
+배포 전에는 관리자, 강사, 교육생 계정으로 각각 로그인하고 서로 다른 두 브라우저에서 같은 공유 코드에 입장해 카드 공개, 등록, 대장 수정, 자원 배치와 훈련 종료가 동시에 반영되는지 확인합니다.

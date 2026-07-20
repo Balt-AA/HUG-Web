@@ -8,6 +8,19 @@ import { ResourcePalette } from "./ResourcePalette";
 
 type Tool = "select" | CustomGymZone["kind"];
 
+type DragKind = "zone" | "resource" | "placement";
+
+interface DragState {
+  kind: DragKind;
+  id: string;
+  dx: number;
+  dy: number;
+  w: number;
+  h: number;
+  x: number;
+  y: number;
+}
+
 export function GymPlanner({
   placements,
   households,
@@ -15,23 +28,30 @@ export function GymPlanner({
   zones,
   onPlace,
   onAddZone,
-  onDeleteZone
+  onDeleteZone,
+  onMoveItem,
+  onRemovePlacement,
+  onRemoveResource
 }: {
   placements: Placement[];
   households: Household[];
   resources: ResourcePlacement[];
   zones: CustomGymZone[];
-  onPlace: (targetType: "person" | "household" | "resource", targetId: string, spaceId: string) => void;
+  onPlace: (targetType: "person" | "household" | "resource", targetId: string, spaceId: string, position?: { x: number; y: number }) => void;
   onAddZone: (zone: Omit<CustomGymZone, "id">) => void;
   onDeleteZone: (id: string) => void;
+  onMoveItem: (kind: DragKind, id: string, position: { x: number; y: number }) => void;
+  onRemovePlacement: (id: string) => void;
+  onRemoveResource: (id: string) => void;
 }) {
   const boardRef = useRef<HTMLDivElement>(null);
   const drawStartRef = useRef<{ x: number; y: number } | null>(null);
   const [tool, setTool] = useState<Tool>("select");
   const [zoneCapacity, setZoneCapacity] = useState(4);
   const [draft, setDraft] = useState<Omit<CustomGymZone, "id">>();
+  const [drag, setDrag] = useState<DragState | null>(null);
 
-  const point = (event: React.PointerEvent) => {
+  const point = (event: { clientX: number; clientY: number }) => {
     const rect = boardRef.current!.getBoundingClientRect();
     return { x: Math.max(0, Math.min(100, ((event.clientX - rect.left) / rect.width) * 100)), y: Math.max(0, Math.min(100, ((event.clientY - rect.top) / rect.height) * 100)) };
   };
@@ -43,6 +63,65 @@ export function GymPlanner({
   const addCapacityZone = (center: { x: number; y: number }) => {
     onAddZone(createCapacityZone(zoneCapacity, center));
   };
+
+  const beginDrag = (event: React.PointerEvent, kind: DragKind, id: string, origin?: { x: number; y: number }, size?: { w: number; h: number }) => {
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const current = point(event);
+    setDrag({
+      kind,
+      id,
+      dx: origin ? origin.x - current.x : 0,
+      dy: origin ? origin.y - current.y : 0,
+      w: size?.w ?? 0,
+      h: size?.h ?? 0,
+      x: origin?.x ?? current.x,
+      y: origin?.y ?? current.y
+    });
+  };
+
+  const moveDrag = (event: React.PointerEvent) => {
+    if (!drag) return;
+    const current = point(event);
+    setDrag((state) => state ? {
+      ...state,
+      x: Math.max(0, Math.min(100 - state.w, current.x + state.dx)),
+      y: Math.max(0, Math.min(100 - state.h, current.y + state.dy))
+    } : state);
+  };
+
+  const endDrag = (event: React.PointerEvent) => {
+    if (!drag) return;
+    try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* capture already released */ }
+    onMoveItem(drag.kind, drag.id, { x: drag.x, y: drag.y });
+    setDrag(null);
+  };
+
+  const dragHandlers = (kind: DragKind, id: string, origin?: { x: number; y: number }, size?: { w: number; h: number }) => ({
+    onPointerDown: (event: React.PointerEvent) => beginDrag(event, kind, id, origin, size),
+    onPointerMove: moveDrag,
+    onPointerUp: endDrag,
+    onPointerCancel: () => setDrag(null)
+  });
+
+  const dragPos = (kind: DragKind, id: string) => drag && drag.kind === kind && drag.id === id ? { x: drag.x, y: drag.y } : undefined;
+  const chipPos = (kind: "resource" | "placement", item: { id: string; x?: number; y?: number }) =>
+    dragPos(kind, item.id) ?? (item.x != null && item.y != null ? { x: item.x, y: item.y } : undefined);
+
+  const positionedResources = gymResources.filter((resource) => chipPos("resource", resource));
+  const stackedResources = gymResources.filter((resource) => !chipPos("resource", resource));
+  const positionedPlacements = gymPlacements.filter((placement) => chipPos("placement", placement));
+  const stackedPlacements = gymPlacements.filter((placement) => !chipPos("placement", placement));
+  const placementLabel = (placement: Placement) => placement.targetType === "household" ? `${placement.targetId}세대` : `카드 ${placement.targetId}`;
+  const personsOf = (placement: Placement) => placement.targetType === "household"
+    ? households.find((household) => String(household.householdNo) === placement.targetId)?.memberCount ?? 1
+    : 1;
+  const zoneOccupants = (bounds: { x: number; y: number; w: number; h: number }) => gymPlacements.reduce((sum, placement) => {
+    const pos = chipPos("placement", placement);
+    return pos && pos.x >= bounds.x && pos.x <= bounds.x + bounds.w && pos.y >= bounds.y && pos.y <= bounds.y + bounds.h
+      ? sum + personsOf(placement)
+      : sum;
+  }, 0);
 
   return (
     <section className="grid h-full min-h-[620px] grid-cols-[minmax(0,1fr)_250px] overflow-hidden border border-slate-200 bg-white">
@@ -77,7 +156,7 @@ export function GymPlanner({
               const raw = event.dataTransfer.getData("application/x-webhug-target");
               if (!raw) return;
               const target = JSON.parse(raw) as { targetType: "person" | "household" | "resource"; targetId: string };
-              onPlace(target.targetType, target.targetId, "gym-main");
+              onPlace(target.targetType, target.targetId, "gym-main", point(event));
             }}
             onPointerDown={(event) => {
               if (tool === "select" || event.currentTarget !== event.target) return;
@@ -99,7 +178,7 @@ export function GymPlanner({
             }}
             onPointerUp={(event) => {
               if (!draft) return;
-              event.currentTarget.releasePointerCapture(event.pointerId);
+              try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* capture already released */ }
               if (draft.w >= 2 && draft.h >= 2) onAddZone(draft);
               setDraft(undefined);
               drawStartRef.current = null;
@@ -112,21 +191,59 @@ export function GymPlanner({
             <FixedArea label="콘크리트 테라스" className="bottom-0 left-[22%] h-[9%] w-[56%] border-slate-400 bg-slate-100" />
             <FixedArea label="출입구 A" className="bottom-0 left-[3%] h-[5%] w-[14%] border-emerald-500 bg-emerald-100" />
             <FixedArea label="출입구 B" className="bottom-0 right-[3%] h-[5%] w-[14%] border-emerald-500 bg-emerald-100" />
-            {zones.map((zone) => (
-              <div key={zone.id} className={`absolute z-10 border-2 ${zone.kind === "passage" ? "border-sky-500 bg-sky-100/80" : "border-emerald-600 bg-emerald-100/70"}`} style={{ left: `${zone.x}%`, top: `${zone.y}%`, width: `${zone.w}%`, height: `${zone.h}%` }}>
-                <span className="block truncate px-1 text-[10px] font-bold">{zone.label}</span>
-                <button onClick={() => onDeleteZone(zone.id)} title="구역 삭제" className="absolute right-0 top-0 rounded bg-white/80 p-0.5 text-slate-600"><Trash2 size={11} /></button>
-              </div>
-            ))}
+            {zones.map((zone) => {
+              const position = dragPos("zone", zone.id) ?? { x: zone.x, y: zone.y };
+              const occupants = zone.kind === "placement" ? zoneOccupants({ ...position, w: zone.w, h: zone.h }) : 0;
+              const overCapacity = zone.kind === "placement" && (zone.capacity ?? 0) > 0 && occupants > (zone.capacity ?? 0);
+              return (
+                <div
+                  key={zone.id}
+                  {...dragHandlers("zone", zone.id, { x: zone.x, y: zone.y }, { w: zone.w, h: zone.h })}
+                  title="드래그해 위치 이동 · 배치구역 위로 이재민 카드를 드롭해 배치"
+                  className={`absolute z-10 cursor-move touch-none border-2 ${zone.kind === "passage" ? "border-sky-500 bg-sky-100/80" : overCapacity ? "border-red-600 bg-red-100/70" : "border-emerald-600 bg-emerald-100/70"} ${dragPos("zone", zone.id) ? "opacity-80 shadow-lg" : ""}`}
+                  style={{ left: `${position.x}%`, top: `${position.y}%`, width: `${zone.w}%`, height: `${zone.h}%` }}
+                >
+                  <span className="block truncate px-1 text-[10px] font-bold">{zone.label}</span>
+                  {zone.kind === "placement" ? (
+                    <span className={`block px-1 text-[9px] font-bold ${overCapacity ? "text-red-700" : "text-emerald-800"}`}>배치 {occupants}/{zone.capacity ?? 0}명</span>
+                  ) : null}
+                  <button onPointerDown={(event) => event.stopPropagation()} onClick={() => onDeleteZone(zone.id)} title="구역 삭제" className="absolute right-0 top-0 rounded bg-white/80 p-0.5 text-slate-600"><Trash2 size={11} /></button>
+                </div>
+              );
+            })}
             {draft ? <div className={`pointer-events-none absolute z-20 border-2 border-dashed ${draft.kind === "passage" ? "border-sky-600 bg-sky-100/60" : "border-emerald-700 bg-emerald-100/60"}`} style={{ left: `${draft.x}%`, top: `${draft.y}%`, width: `${draft.w}%`, height: `${draft.h}%` }} /> : null}
-            <div className="pointer-events-none absolute left-3 top-[20%] z-20 max-w-[42%] space-y-1">
-              {gymPlacements.map((placement) => (
-                <span key={placement.id} className="mr-1 inline-block rounded bg-ink px-2 py-1 text-[10px] font-bold text-white">{placement.targetType === "household" ? `${placement.targetId}세대` : `카드 ${placement.targetId}`}</span>
+            {positionedPlacements.map((placement) => {
+              const position = chipPos("placement", placement)!;
+              return (
+                <span
+                  key={placement.id}
+                  {...dragHandlers("placement", placement.id, position)}
+                  title="드래그해 세부 위치 조정"
+                  className={`absolute z-30 inline-flex -translate-x-1/2 -translate-y-1/2 cursor-move touch-none items-center gap-1 rounded bg-ink px-2 py-1 text-[10px] font-bold text-white ${dragPos("placement", placement.id) ? "opacity-80 shadow-lg" : ""}`}
+                  style={{ left: `${position.x}%`, top: `${position.y}%` }}
+                >{placementLabel(placement)}<RemoveChipButton onRemove={() => onRemovePlacement(placement.id)} /></span>
+              );
+            })}
+            {positionedResources.map((resource) => {
+              const position = chipPos("resource", resource)!;
+              return (
+                <span
+                  key={resource.id}
+                  {...dragHandlers("resource", resource.id, position)}
+                  title="드래그해 세부 위치 조정"
+                  className={`absolute z-30 inline-flex -translate-x-1/2 -translate-y-1/2 cursor-move touch-none items-center gap-1 rounded bg-orange-600 px-2 py-1 text-[10px] font-bold text-white ${dragPos("resource", resource.id) ? "opacity-80 shadow-lg" : ""}`}
+                  style={{ left: `${position.x}%`, top: `${position.y}%` }}
+                >{resource.resourceType}<RemoveChipButton onRemove={() => onRemoveResource(resource.id)} /></span>
+              );
+            })}
+            <div className="absolute left-3 top-[20%] z-20 max-w-[42%] space-y-1">
+              {stackedPlacements.map((placement) => (
+                <span key={placement.id} {...dragHandlers("placement", placement.id)} title="드래그해 도면 위 위치 지정" className="mr-1 inline-flex cursor-move touch-none items-center gap-1 rounded bg-ink px-2 py-1 text-[10px] font-bold text-white">{placementLabel(placement)}<RemoveChipButton onRemove={() => onRemovePlacement(placement.id)} /></span>
               ))}
             </div>
             <div className="absolute right-3 top-[20%] z-30 flex max-w-[42%] flex-wrap justify-end gap-1">
-              {gymResources.map((resource) => (
-                <span key={resource.id} draggable onDragStart={(event) => event.dataTransfer.setData("application/x-webhug-target", JSON.stringify({ targetType: "resource", targetId: resource.id }))} className="cursor-grab rounded bg-orange-600 px-2 py-1 text-[10px] font-bold text-white" title="다시 드래그해 재배치">{resource.resourceType}</span>
+              {stackedResources.map((resource) => (
+                <span key={resource.id} {...dragHandlers("resource", resource.id)} title="드래그해 도면 위 위치 지정" className="inline-flex cursor-move touch-none items-center gap-1 rounded bg-orange-600 px-2 py-1 text-[10px] font-bold text-white">{resource.resourceType}<RemoveChipButton onRemove={() => onRemoveResource(resource.id)} /></span>
               ))}
             </div>
           </div>
@@ -134,7 +251,7 @@ export function GymPlanner({
       </div>
       <aside className="thin-scrollbar overflow-auto border-l border-slate-200 bg-slate-50 p-3">
         <h3 className="text-[12px] font-bold">자원 목록</h3>
-        <p className="mb-2 mt-1 text-[10px] leading-4 text-slate-500">자원을 체육관 도면으로 드래그해 배치합니다.</p>
+        <p className="mb-2 mt-1 text-[10px] leading-4 text-slate-500">자원을 체육관 도면의 원하는 위치로 드래그해 배치하고, 배치된 항목·구역은 다시 드래그해 세부 위치를 조정합니다.</p>
         <ResourcePalette />
         <div className="mt-4 border-t border-slate-200 pt-3 text-[11px]">
           <p className="font-bold">실시간 현황</p>
@@ -152,4 +269,16 @@ export function GymPlanner({
 
 function FixedArea({ label, className }: { label: string; className: string }) {
   return <div className={`pointer-events-none absolute z-0 flex items-center justify-center border text-[10px] font-bold text-slate-700 ${className}`}>{label}</div>;
+}
+
+function RemoveChipButton({ onRemove }: { onRemove: () => void }) {
+  return (
+    <button
+      type="button"
+      title="배치 취소"
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={onRemove}
+      className="rounded bg-white/25 px-1 leading-none hover:bg-white/50"
+    >×</button>
+  );
 }

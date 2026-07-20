@@ -17,12 +17,13 @@ import { ScorePanel } from "@/components/feedback/ScorePanel";
 import { buildDeck, nextCard } from "@/domain/deck";
 import { validateSession } from "@/domain/ruleEngine";
 import { scoreSession } from "@/domain/scoring";
+import { applySessionCommand, type SessionCommand } from "@/domain/sessionCommands";
 import type {
   AiCoachResponse,
 } from "@/lib/aiClient";
 import { createId } from "@/lib/id";
 import { clearSession, loadSession, saveSession } from "@/lib/storage";
-import { fetchSharedSession, saveSharedSession, subscribePresence, subscribeSharedSession } from "@/lib/sharedSession";
+import { createSharedSession, fetchSharedSession, sendSessionCommand, subscribeSharedSession } from "@/lib/sharedSession";
 import { useAuth } from "@/providers/AuthProvider";
 import { roleLabel, type UserProfile } from "@/domain/auth";
 import type {
@@ -91,16 +92,16 @@ export default function TrainingPage() {
 
 function TrainingWorkspace() {
   const router = useRouter();
-  const { profile, backend } = useAuth();
+  const { profile } = useAuth();
   const [session, setSession] = useState<TrainingSession | undefined>();
   const [seed, setSeed] = useState<SeedData>();
   const [tab, setTab] = useState<RightTab>("warnings");
   const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>("overall");
   const [coach, setCoach] = useState<AiCoachResponse | undefined>();
-  const [syncStatus, setSyncStatus] = useState<"local" | "syncing" | "synced" | "error">("local");
+  const [syncStatus, setSyncStatus] = useState<"syncing" | "synced" | "error">("syncing");
   const [joinError, setJoinError] = useState("");
   const [participants, setParticipants] = useState<UserProfile[]>([]);
-  const applyingRemote = useRef(false);
+  const pendingCommands = useRef(new Set<string>());
 
   useEffect(() => {
     async function loadSeed() {
@@ -134,44 +135,24 @@ function TrainingWorkspace() {
   useEffect(() => {
     if (!session) return;
     saveSession(session);
-    const code = session.settings.sharedCode;
-    if (!code) {
-      setSyncStatus("local");
-      return;
-    }
-    if (applyingRemote.current) {
-      applyingRemote.current = false;
-      setSyncStatus("synced");
-      return;
-    }
-    setSyncStatus("syncing");
-    const timer = window.setTimeout(() => {
-      saveSharedSession(code, session, profile?.id).then(() => setSyncStatus("synced")).catch(() => setSyncStatus("error"));
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [profile?.id, session]);
+  }, [session]);
 
   useEffect(() => {
     const code = session?.settings.sharedCode;
-    if (!code || !seed) return;
-    return subscribeSharedSession(code, (incoming) => {
-      const normalized = normalizeSession(incoming, seed);
-      setSession((current) => {
-        if (current && JSON.stringify(current) === JSON.stringify(normalized)) return current;
-        applyingRemote.current = true;
-        return normalized;
-      });
+    if (!code || !seed || !profile) return;
+    return subscribeSharedSession(code, {
+      onEvent: (event) => {
+        if (pendingCommands.current.delete(event.command.id)) {
+          setSyncStatus("synced");
+          return;
+        }
+        setSession((current) => current ? applySessionCommand(current, event.command, event.actor) : current);
+      },
+      onPresence: setParticipants,
+      onStatus: (status) => setSyncStatus(status === "connected" ? "synced" : status === "error" ? "error" : "syncing"),
+      onError: setJoinError
     });
-  }, [seed, session?.settings.sharedCode]);
-
-  useEffect(() => {
-    const code = session?.settings.sharedCode;
-    if (!code || !profile) {
-      setParticipants(profile ? [profile] : []);
-      return;
-    }
-    return subscribePresence(code, profile, setParticipants);
-  }, [profile, session?.settings.sharedCode]);
+  }, [profile, seed, session?.settings.sharedCode]);
 
   const warnings = useMemo(() => (session ? validateSession(session) : []), [session]);
   const score = useMemo(() => (session ? scoreSession(session) : undefined), [session]);
@@ -192,25 +173,45 @@ function TrainingWorkspace() {
     if (!availableRightTabs.some(([id]) => id === tab)) setTab("warnings");
   }, [availableRightTabs, availableWorkspaceTabs, tab, workspaceTab]);
 
-  const appendLog = (current: TrainingSession, actionType: DecisionLog["actionType"], summary: string, payload: unknown = {}): TrainingSession => ({
-    ...current,
-    decisionLogs: [
-      ...current.decisionLogs,
-      {
-        id: createId("log"),
-        at: new Date().toISOString(),
-        actor: profile?.displayName ?? current.settings.actorName,
-        actionType,
-        summary,
-        payload
-      }
-    ]
-  });
+  function newCommand(type: SessionCommand["type"], payload: SessionCommand["payload"]): SessionCommand {
+    return { id: createId("command"), at: new Date().toISOString(), type, payload } as SessionCommand;
+  }
 
-  function startTraining(settings: Omit<TrainingSettings, "startedAt">) {
-    if (!seed) return;
+  async function dispatchCommand(command: SessionCommand) {
+    const code = session?.settings.sharedCode;
+    if (!session || !profile || !code) return false;
+    pendingCommands.current.add(command.id);
+    setSession((current) => current ? applySessionCommand(current, command, profile.displayName) : current);
+    setSyncStatus("syncing");
+    try {
+      await sendSessionCommand(code, command);
+      pendingCommands.current.delete(command.id);
+      setSyncStatus("synced");
+      return true;
+    } catch (reason) {
+      pendingCommands.current.delete(command.id);
+      setSyncStatus("error");
+      setJoinError(reason instanceof Error ? reason.message : "훈련 변경을 저장하지 못했습니다.");
+      try {
+        const remote = await fetchSharedSession(code);
+        if (remote && seed) setSession(normalizeSession(remote, seed));
+      } catch { /* 연결 복구 시 최신 상태를 다시 받습니다. */ }
+      return false;
+    }
+  }
+
+  async function startTraining(settings: Omit<TrainingSettings, "startedAt">) {
+    if (!seed || !profile) return;
     const newSettings: TrainingSettings = { ...settings, startedAt: new Date().toISOString() };
     const deck = buildDeck(seed.evacuees, seed.events, settings.deckMode);
+    const startLog: DecisionLog = {
+      id: createId("log"),
+      at: newSettings.startedAt,
+      actor: profile.displayName,
+      actionType: "VALIDATE",
+      summary: "훈련 세션을 시작했습니다.",
+      payload: newSettings
+    };
     const next: TrainingSession = {
       settings: newSettings,
       deck,
@@ -225,11 +226,20 @@ function TrainingWorkspace() {
       registrations: [],
       customGymZones: [],
       complaints: [],
-      decisionLogs: [],
+      decisionLogs: [startLog],
       instructorMemo: "",
       reflection: ""
     };
-    setSession(appendLog(next, "VALIDATE", "훈련 세션을 시작했습니다.", newSettings));
+    setJoinError("");
+    setSyncStatus("syncing");
+    try {
+      const created = await createSharedSession(next);
+      setSession(normalizeSession(created, seed));
+      setSyncStatus("synced");
+    } catch (reason) {
+      setSyncStatus("error");
+      setJoinError(reason instanceof Error ? reason.message : "공유 훈련을 생성하지 못했습니다.");
+    }
   }
 
   async function joinTraining(code: string) {
@@ -246,7 +256,6 @@ function TrainingWorkspace() {
         setJoinError("해당 공유 코드의 훈련 세션을 찾을 수 없습니다.");
         return;
       }
-      applyingRemote.current = true;
       setSession(normalizeSession(remote, seed));
       setSyncStatus("synced");
     } catch (reason) {
@@ -256,8 +265,10 @@ function TrainingWorkspace() {
 
   function resetTraining() {
     clearSession();
+    pendingCommands.current.clear();
     setSession(undefined);
     setCoach(undefined);
+    setParticipants([]);
   }
 
   function drawCard() {
@@ -266,147 +277,107 @@ function TrainingWorkspace() {
       ? session.deck.find((item) => item.type === "evacuee" && !session.revealedDeckNos.includes(item.deckNo))
       : nextCard(session.deck, session.revealedDeckNos);
     if (!card) return;
-    setSession((current) => {
-      if (!current) return current;
-      const nextSession: TrainingSession = { ...current, revealedDeckNos: [...current.revealedDeckNos, card.deckNo] };
-      return appendLog(nextSession, "DRAW_CARD", `${card.type === "event" ? "이벤트" : "이재민"} 카드 ${card.deckNo}번을 공개했습니다.`, card);
-    });
+    void dispatchCommand(newCommand("DRAW_CARD", { deckNo: card.deckNo }));
   }
 
   function drawManualEvent() {
     if (!session) return;
     const card = session.events.find((event) => !session.revealedDeckNos.includes(event.deckNo));
     if (!card) return;
-    setSession((current) => current ? appendLog({ ...current, revealedDeckNos: [...current.revealedDeckNos, card.deckNo] }, "DRAW_CARD", `이벤트 카드 ${card.deckNo}번을 수동 공개했습니다.`, card) : current);
+    void dispatchCommand(newCommand("DRAW_CARD", { deckNo: card.deckNo }));
   }
 
   function registerEvacuee(deckNo: number) {
     if (!session || session.registrations.some((entry) => entry.deckNo === deckNo)) return;
     const card = session.evacueeCards.find((item) => item.deckNo === deckNo);
     if (!card) return;
-    setSession((current) => {
-      if (!current) return current;
-      const registration: EvacueeRegistrationEntry = {
-        id: createId("registration"),
-        deckNo,
-        householdNo: card.householdNo,
-        personLabel: "",
-        contact: "",
-        address: "",
-        evacuationReason: "",
-        assignee: "",
-        specialNotes: "",
-        createdAt: new Date().toISOString()
-      };
-      const registrations = [...current.registrations, registration];
-      const registeredDeckNos = [...new Set([...current.registeredDeckNos, deckNo])];
-      const households = current.households.map((household) => {
-        if (household.householdNo !== card.householdNo) return household;
-        const registeredCount = household.memberDeckNos.filter((item) => registeredDeckNos.includes(item)).length;
-        const registrationStatus: Household["registrationStatus"] =
-          registeredCount === household.memberCount ? "registered" : "partial";
-        return {
-          ...household,
-          registrationStatus
-        };
-      });
-      return appendLog({ ...current, registeredDeckNos, registrations, households }, "REGISTER_EVACUEE", `카드 ${deckNo}번의 수기 등록행을 추가했습니다.`, card);
-    });
+    const registration: EvacueeRegistrationEntry = {
+      id: createId("registration"),
+      deckNo,
+      householdNo: card.householdNo,
+      personLabel: "",
+      contact: "",
+      address: "",
+      evacuationReason: "",
+      assignee: "",
+      specialNotes: "",
+      createdAt: new Date().toISOString()
+    };
+    void dispatchCommand(newCommand("ADD_REGISTRATION", { registration }));
   }
 
   function addRegistration() {
-    setSession((current) => current ? {
-      ...current,
-      registrations: [...current.registrations, {
-        id: createId("registration"), personLabel: "", contact: "", address: "", evacuationReason: "", assignee: "", specialNotes: "", createdAt: new Date().toISOString()
-      }]
-    } : current);
+    const registration: EvacueeRegistrationEntry = {
+      id: createId("registration"), personLabel: "", contact: "", address: "", evacuationReason: "", assignee: "", specialNotes: "", createdAt: new Date().toISOString()
+    };
+    void dispatchCommand(newCommand("ADD_REGISTRATION", { registration }));
   }
 
   function updateRegistration(id: string, patch: Partial<EvacueeRegistrationEntry>) {
-    setSession((current) => {
-      if (!current) return current;
-      const registrations = current.registrations.map((entry) => entry.id === id ? { ...entry, ...patch } : entry);
-      const registeredDeckNos = registrations.flatMap((entry) => entry.deckNo ? [entry.deckNo] : []);
-      return appendLog({ ...current, registrations, registeredDeckNos }, "REGISTER_EVACUEE", "이재민 등록 현황을 수정했습니다.", { id, patch });
-    });
+    void dispatchCommand(newCommand("UPDATE_REGISTRATION", { id, patch }));
   }
 
   function deleteRegistration(id: string) {
-    setSession((current) => {
-      if (!current) return current;
-      const registrations = current.registrations.filter((entry) => entry.id !== id);
-      return { ...current, registrations, registeredDeckNos: registrations.flatMap((entry) => entry.deckNo ? [entry.deckNo] : []) };
-    });
+    void dispatchCommand(newCommand("DELETE_REGISTRATION", { id }));
   }
 
-  function placeTarget(targetType: "person" | "household" | "resource", targetId: string, spaceId: string) {
+  function placeTarget(targetType: "person" | "household" | "resource", targetId: string, spaceId: string, position?: { x: number; y: number }) {
     if (!session) return;
-    setSession((current) => {
-      if (!current) return current;
-      if (targetType === "resource") {
-        if (targetId.startsWith("new:")) {
-          const resourceType = targetId.slice(4) as ResourceType;
-          const resource: ResourcePlacement = { id: createId("resource"), resourceType, spaceId, createdAt: new Date().toISOString() };
-          return appendLog({ ...current, resources: [...current.resources, resource] }, "ADD_RESOURCE", `${resourceType} 자원을 배치했습니다.`, resource);
-        }
-        const resource = current.resources.find((item) => item.id === targetId);
-        if (!resource) return current;
-        const resources = current.resources.map((item) => item.id === targetId ? { ...item, spaceId } : item);
-        return appendLog({ ...current, resources }, "MOVE_CARD", `${resource.resourceType} 자원을 재배치했습니다.`, { targetId, spaceId });
+    if (targetType === "resource") {
+      if (targetId.startsWith("new:")) {
+        const resourceType = targetId.slice(4) as ResourceType;
+        const resource: ResourcePlacement = { id: createId("resource"), resourceType, spaceId, x: position?.x, y: position?.y, createdAt: new Date().toISOString() };
+        void dispatchCommand(newCommand("ADD_RESOURCE", { resource }));
+      } else {
+        void dispatchCommand(newCommand("MOVE_RESOURCE", { id: targetId, spaceId, x: position?.x, y: position?.y }));
       }
-      const placement = {
-        id: createId("placement"),
-        targetType,
-        targetId,
-        spaceId,
-        createdAt: new Date().toISOString()
-      };
-      const placements = [...current.placements.filter((item) => !(item.targetType === targetType && item.targetId === targetId)), placement];
-      const households = targetType === "household"
-        ? current.households.map((household) => household.householdNo === Number(targetId) ? { ...household, placedSpaceId: spaceId } : household)
-        : current.households;
-      const moved = current.placements.some((item) => item.targetType === targetType && item.targetId === targetId);
-      return appendLog({ ...current, placements, households }, moved ? "MOVE_CARD" : "PLACE_CARD", `${targetType === "household" ? `${targetId}세대` : `카드 ${targetId}`}를 지도 공간에 배치했습니다.`, placement);
-    });
+      return;
+    }
+    const placement = {
+      id: createId("placement"), targetType, targetId, spaceId, x: position?.x, y: position?.y, createdAt: new Date().toISOString()
+    };
+    void dispatchCommand(newCommand("UPSERT_PLACEMENT", { placement }));
   }
 
   function addResource(resourceType: ResourcePlacement["resourceType"], spaceId: string) {
     if (!session) return;
-    setSession((current) => {
-      if (!current) return current;
-      const resource: ResourcePlacement = { id: createId("resource"), resourceType, spaceId, createdAt: new Date().toISOString() };
-      return appendLog({ ...current, resources: [...current.resources, resource] }, "ADD_RESOURCE", `${resourceType} 자원을 배치했습니다.`, resource);
-    });
+    const resource: ResourcePlacement = { id: createId("resource"), resourceType, spaceId, createdAt: new Date().toISOString() };
+    void dispatchCommand(newCommand("ADD_RESOURCE", { resource }));
   }
 
   function addGymZone(zone: Omit<CustomGymZone, "id">) {
-    setSession((current) => current ? appendLog({ ...current, customGymZones: [...current.customGymZones, { ...zone, id: createId("zone") }] }, "PLACE_CARD", `${zone.label}을 체육관 도면에 지정했습니다.`, zone) : current);
+    void dispatchCommand(newCommand("ADD_GYM_ZONE", { zone: { ...zone, id: createId("zone") } }));
   }
 
   function deleteGymZone(id: string) {
-    setSession((current) => current ? { ...current, customGymZones: current.customGymZones.filter((zone) => zone.id !== id) } : current);
+    void dispatchCommand(newCommand("DELETE_GYM_ZONE", { id }));
+  }
+
+  function moveGymItem(kind: "zone" | "resource" | "placement", id: string, position: { x: number; y: number }) {
+    void dispatchCommand(newCommand("MOVE_GYM_ITEM", { kind, id, ...position }));
+  }
+
+  function removePlacement(id: string) {
+    void dispatchCommand(newCommand("REMOVE_PLACEMENT", { id }));
+  }
+
+  function removeResource(id: string) {
+    void dispatchCommand(newCommand("REMOVE_RESOURCE", { id }));
   }
 
   function updateComplaint(id: string, patch: Partial<ComplaintLog>) {
-    setSession((current) => {
-      if (!current) return current;
-      const complaints = current.complaints.map((log) => (log.id === id ? { ...log, ...patch } : log));
-      return appendLog({ ...current, complaints }, "HANDLE_EVENT", "불편 접수·처리 대장을 수정했습니다.", { id, patch });
-    });
+    void dispatchCommand(newCommand("UPDATE_COMPLAINT", { id, patch }));
   }
 
   function addComplaint(eventDeckNo?: number) {
-    setSession((current) => current ? {
-      ...current,
-      complaints: [...current.complaints, {
-        id: createId("complaint"), eventDeckNo, receivedAt: new Date().toISOString(), content: "", assignee: "", result: "", status: "접수", relatedResourceIds: []
-      }]
-    } : current);
+    const complaint: ComplaintLog = {
+      id: createId("complaint"), eventDeckNo, receivedAt: new Date().toISOString(), content: "", assignee: "", result: "", status: "접수", relatedResourceIds: []
+    };
+    void dispatchCommand(newCommand("ADD_COMPLAINT", { complaint }));
   }
 
   function deleteComplaint(id: string) {
-    setSession((current) => current ? { ...current, complaints: current.complaints.filter((log) => log.id !== id) } : current);
+    void dispatchCommand(newCommand("DELETE_COMPLAINT", { id }));
   }
 
   async function callCoach() {
@@ -419,13 +390,15 @@ function TrainingWorkspace() {
     setCoach(await response.json());
   }
 
-  function finishTraining() {
+  async function finishTraining() {
     if (!session) return;
-    setSession((current) => {
-      if (!current) return current;
-      return appendLog({ ...current, completedAt: new Date().toISOString() }, "AAR", "훈련을 종료하고 AAR을 생성했습니다.");
-    });
-    setTimeout(() => router.push("/aar"), 50);
+    if (!window.confirm("훈련을 종료할까요? 종료하면 평가표가 교육생에게 공개되고 훈련 기록이 저장됩니다.")) return;
+    const command = newCommand("FINISH_TRAINING", { completedAt: new Date().toISOString() });
+    const completed = profile ? applySessionCommand(session, command, profile.displayName) : session;
+    if (await dispatchCommand(command)) {
+      saveSession(completed);
+      router.push("/aar");
+    }
   }
 
   if (!seed) {
@@ -439,7 +412,7 @@ function TrainingWorkspace() {
   if (!session) {
     return (
       <AppShell title="Web-HUG 공유 훈련" subtitle={`${profile?.displayName ?? "사용자"} · ${profile ? roleLabel[profile.role] : ""}`}>
-        {profile ? <StartForm profile={profile} backend={backend} onStart={startTraining} onJoin={joinTraining} joinError={joinError} /> : null}
+        {profile ? <StartForm profile={profile} onStart={startTraining} onJoin={joinTraining} joinError={joinError} /> : null}
       </AppShell>
     );
   }
@@ -475,10 +448,10 @@ function TrainingWorkspace() {
           <div className="min-h-0 flex-1">
             {workspaceTab === "overall" ? <Overall3DMap mapSpaces={session.mapSpaces} placements={session.placements} households={session.households} evacuees={session.evacueeCards} resources={session.resources} gymZones={session.customGymZones} /> : null}
             {workspaceTab === "school" ? (
-              <TrainingMap mapSpaces={session.mapSpaces} placements={session.placements} households={session.households} evacuees={session.evacueeCards} resources={session.resources} areaStandard={session.settings.areaStandard} onPlace={placeTarget} onAddResource={addResource} />
+              <TrainingMap mapSpaces={session.mapSpaces} placements={session.placements} households={session.households} evacuees={session.evacueeCards} resources={session.resources} areaStandard={session.settings.areaStandard} onPlace={placeTarget} onAddResource={addResource} onRemovePlacement={removePlacement} onRemoveResource={removeResource} />
             ) : null}
-            {workspaceTab === "gym" ? <GymPlanner placements={session.placements} households={session.households} resources={session.resources} zones={session.customGymZones} onPlace={placeTarget} onAddZone={addGymZone} onDeleteZone={deleteGymZone} /> : null}
-            {workspaceTab === "outdoor" ? <OutdoorPlanner mapSpaces={session.mapSpaces} placements={session.placements} households={session.households} evacuees={session.evacueeCards} resources={session.resources} onPlace={placeTarget} /> : null}
+            {workspaceTab === "gym" ? <GymPlanner placements={session.placements} households={session.households} resources={session.resources} zones={session.customGymZones} onPlace={placeTarget} onAddZone={addGymZone} onDeleteZone={deleteGymZone} onMoveItem={moveGymItem} onRemovePlacement={removePlacement} onRemoveResource={removeResource} /> : null}
+            {workspaceTab === "outdoor" ? <OutdoorPlanner mapSpaces={session.mapSpaces} placements={session.placements} households={session.households} evacuees={session.evacueeCards} resources={session.resources} onPlace={placeTarget} onRemovePlacement={removePlacement} onRemoveResource={removeResource} /> : null}
             {workspaceTab === "evacuees" ? (
               <section className="h-full min-h-[620px] overflow-hidden border border-slate-200 bg-white p-3 shadow-panel"><EvacueeLedger households={session.households} evacuees={session.evacueeCards} revealedDeckNos={session.revealedDeckNos} registrations={session.registrations} mapSpaces={session.mapSpaces} onAdd={addRegistration} onUpdate={updateRegistration} onDelete={deleteRegistration} /></section>
             ) : null}
@@ -496,7 +469,13 @@ function TrainingWorkspace() {
           <div className="min-h-0 flex-1 overflow-hidden p-3">
             {tab === "warnings" ? (
               <div className="grid h-full min-h-0 grid-rows-[minmax(0,2fr)_minmax(0,1fr)] gap-3">
-                {score ? <ScorePanel score={score} /> : null}
+                {score && (profile?.role !== "trainee" || session.completedAt) ? (
+                  <ScorePanel score={score} />
+                ) : (
+                  <div className="flex h-full items-center justify-center rounded-md border border-dashed border-slate-300 bg-slate-50 p-4 text-center text-[12px] leading-6 text-slate-500">
+                    평가표는 교관이 훈련을 종료하면 공개됩니다.<br />훈련 중에는 운영 검증 경고를 참고해 배치를 조정하세요.
+                  </div>
+                )}
                 <RuleWarnings warnings={warnings} />
               </div>
             ) : null}
@@ -506,8 +485,8 @@ function TrainingWorkspace() {
                 memo={session.instructorMemo}
                 reflection={session.reflection}
                 coach={coach}
-                onMemo={(value) => setSession((current) => current ? { ...current, instructorMemo: value } : current)}
-                onReflection={(value) => setSession((current) => current ? { ...current, reflection: value } : current)}
+                onMemo={(value) => void dispatchCommand(newCommand("SET_INSTRUCTOR_MEMO", { value }))}
+                onReflection={(value) => void dispatchCommand(newCommand("SET_REFLECTION", { value }))}
                 onCoach={callCoach}
               />
             ) : null}
@@ -520,13 +499,11 @@ function TrainingWorkspace() {
 
 function StartForm({
   profile,
-  backend,
   onStart,
   onJoin,
   joinError
 }: {
   profile: UserProfile;
-  backend: "supabase" | "local-demo";
   onStart: (settings: Omit<TrainingSettings, "startedAt">) => void;
   onJoin: (code: string) => void;
   joinError: string;
@@ -548,7 +525,7 @@ function StartForm({
         <div className="mt-5 border-t border-slate-200 pt-4 text-[11px] leading-5">
           <p><strong>{profile.displayName}</strong> · {roleLabel[profile.role]}</p>
           {profile.detailedRoles.map((role) => <p key={role} className="text-slate-600">{role}</p>)}
-          <p className="mt-2 text-slate-500">{backend === "supabase" ? "기기 간 실시간 동기화" : "같은 브라우저 탭 간 데모 동기화"}</p>
+          <p className="mt-2 text-slate-500">로컬 서버에 연결된 기기 간 실시간 동기화</p>
         </div>
       </div>
       {profile.role !== "trainee" ? (

@@ -1,7 +1,6 @@
 import type { TrainingSession } from "@/domain/types";
 
 const SESSION_KEY = "web-hug-session";
-const WBLT_KEY = "web-hug-wblt";
 
 export function saveSession(session: TrainingSession) {
   if (typeof window === "undefined") return;
@@ -25,14 +24,14 @@ export function clearSession() {
   localStorage.removeItem(SESSION_KEY);
 }
 
-export function saveWbltResult(result: unknown) {
-  if (typeof window === "undefined") return;
-  const rows = JSON.parse(localStorage.getItem(WBLT_KEY) ?? "[]") as unknown[];
-  rows.push(result);
-  localStorage.setItem(WBLT_KEY, JSON.stringify(rows));
-}
-
-export function loadWbltResults(): unknown[] {
-  if (typeof window === "undefined") return [];
-  return JSON.parse(localStorage.getItem(WBLT_KEY) ?? "[]") as unknown[];
+export async function saveWbltResult(result: unknown) {
+  const response = await fetch("/api/wblt", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(result)
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({})) as { error?: string };
+    throw new Error(body.error || "설문 결과를 서버에 저장하지 못했습니다.");
+  }
 }

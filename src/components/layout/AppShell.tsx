@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Brain, ClipboardList, Database, Home, LayoutDashboard, LogIn, LogOut, MapPinned, Users } from "lucide-react";
+import { Brain, ClipboardList, Database, History, Home, LayoutDashboard, LogIn, LogOut, MapPinned, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { roleLabel } from "@/domain/auth";
 import { useAuth } from "@/providers/AuthProvider";
@@ -38,6 +38,7 @@ export function AppShell({
           {profile ? <Link className="inline-flex items-center gap-1 rounded-md px-3 py-2 text-slate-600 hover:bg-slate-100" href="/dashboard"><LayoutDashboard size={15} /> 대시보드</Link> : null}
           {profile ? <Link className="inline-flex items-center gap-1 rounded-md px-3 py-2 text-slate-600 hover:bg-slate-100" href="/training"><ClipboardList size={15} /> 훈련</Link> : null}
           {profile ? <Link className="inline-flex items-center gap-1 rounded-md px-3 py-2 text-slate-600 hover:bg-slate-100" href="/aar"><Brain size={15} /> AAR</Link> : null}
+          {profile && profile.role !== "trainee" ? <Link className="inline-flex items-center gap-1 rounded-md px-3 py-2 text-slate-600 hover:bg-slate-100" href="/history"><History size={15} /> 기록</Link> : null}
           {profile?.role === "admin" ? <Link className="inline-flex items-center gap-1 rounded-md px-3 py-2 text-slate-600 hover:bg-slate-100" href="/admin"><Database size={15} /> 데이터</Link> : null}
           {profile?.role === "admin" ? <Link className="inline-flex items-center gap-1 rounded-md px-3 py-2 text-slate-600 hover:bg-slate-100" href="/admin/accounts"><Users size={15} /> 계정</Link> : null}
           {profile ? <span className="rounded bg-slate-100 px-2 py-1 text-[11px] font-bold text-slate-600">{profile.displayName} · {roleLabel[profile.role]}</span> : null}

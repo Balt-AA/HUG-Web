@@ -12,11 +12,14 @@ function criterion(
 
 function personSpaceMap(session: TrainingSession): Map<number, string> {
   const result = new Map<number, string>();
+  // 세대 배치를 먼저 반영하고, 개인 카드 배치가 있으면 그것이 우선한다.
   for (const placement of session.placements) {
-    if (placement.targetType === "person") result.set(Number(placement.targetId), placement.spaceId);
     if (placement.targetType === "household") {
       session.households.find((item) => String(item.householdNo) === placement.targetId)?.memberDeckNos.forEach((deckNo) => result.set(deckNo, placement.spaceId));
     }
+  }
+  for (const placement of session.placements) {
+    if (placement.targetType === "person") result.set(Number(placement.targetId), placement.spaceId);
   }
   return result;
 }
@@ -41,7 +44,8 @@ export function scoreSession(session: TrainingSession) {
   const registrations = session.registrations ?? [];
   const customGymZones = session.customGymZones ?? [];
   const writtenRegistrations = registrations.filter((entry) => entry.deckNo && entry.personLabel.trim() && entry.evacuationReason.trim() && entry.assignee.trim());
-  const registrationRatio = revealedEvacuees.length ? writtenRegistrations.filter((entry) => session.revealedDeckNos.includes(entry.deckNo!)).length / revealedEvacuees.length : 0;
+  const revealedWrittenCount = writtenRegistrations.filter((entry) => session.revealedDeckNos.includes(entry.deckNo!)).length;
+  const registrationRatio = revealedEvacuees.length ? revealedWrittenCount / revealedEvacuees.length : 0;
 
   const destroyed = revealedEvacuees.filter((card) => card.residenceStatus === "destroyed");
   const shortStay = revealedEvacuees.filter((card) => ["half_damaged", "partial_damaged"].includes(card.residenceStatus));
@@ -66,7 +70,7 @@ export function scoreSession(session: TrainingSession) {
   };
 
   const caseCriteria: EvaluationCriterion[] = [
-    criterion("case-1", "casePlacement", "이재민 등록 현황을 충실히 작성했는가? 25가구 104명(일시대피자 30명, 이재민 74명)", registrationRatio, `${writtenRegistrations.length}/${revealedEvacuees.length}명 수기작성 완료`),
+    criterion("case-1", "casePlacement", "이재민 등록 현황을 충실히 작성했는가? 25가구 104명(일시대피자 30명, 이재민 74명)", registrationRatio, `${revealedWrittenCount}/${revealedEvacuees.length}명 수기작성 완료`),
     criterion("case-2", "casePlacement", "사례배치 시 이동 통로를 고려하여 배치하였는가?", revealedEvacuees.length ? (ratioOf(revealedEvacuees, placed) + (passageReady ? 1 : 0)) / 2 : 0, passageReady ? "체육관 이동 통로 지정됨" : "체육관 이동 통로 미지정"),
     criterion("case-3", "casePlacement", "완전 파손 사례는 체류기간을 고려하여 출입구와 먼쪽에 배치했는가?", ratioOf(destroyed, (card) => placed(card) && (spaceFor(card)?.floor !== "1F" || (spaceFor(card)?.x ?? 0) >= 40)), `${destroyed.filter(placed).length}/${destroyed.length}명 배치`),
     criterion("case-4", "casePlacement", "일부·부분 파손 사례는 출입구와 가까운 쪽에 배치했는가?", ratioOf(shortStay, (card) => placed(card) && ["1F", "GYM"].includes(spaceFor(card)?.floor ?? "")), `${shortStay.filter(placed).length}/${shortStay.length}명 배치`),

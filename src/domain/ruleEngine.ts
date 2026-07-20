@@ -27,12 +27,16 @@ export function countPersonsInSpace(
   households: Household[],
   evacuees: EvacueePersonCard[]
 ): number {
+  // 개인 카드가 별도로 배치된 구성원은 세대 배치 인원에서 제외해 이중 집계를 막는다.
+  const individuallyPlaced = new Set(placements.filter((placement) => placement.targetType === "person").map((placement) => placement.targetId));
   return placements
     .filter((placement) => placement.spaceId === spaceId && placement.targetType !== "resource")
     .reduce((sum, placement) => {
       if (placement.targetType === "household") {
         const household = households.find((item) => String(item.householdNo) === placement.targetId);
-        return sum + (household?.memberCount ?? 0);
+        if (!household) return sum;
+        if (!household.memberDeckNos.length) return sum + household.memberCount;
+        return sum + household.memberDeckNos.filter((deckNo) => !individuallyPlaced.has(String(deckNo))).length;
       }
       return sum + (evacuees.some((card) => String(card.deckNo) === placement.targetId) ? 1 : 0);
     }, 0);

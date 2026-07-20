@@ -19,7 +19,9 @@ export function TrainingMap({
   resources,
   areaStandard,
   onPlace,
-  onAddResource
+  onAddResource,
+  onRemovePlacement,
+  onRemoveResource
 }: {
   mapSpaces: MapSpaceType[];
   placements: Placement[];
@@ -29,6 +31,8 @@ export function TrainingMap({
   areaStandard: "initial" | "recovery";
   onPlace: (targetType: "person" | "household" | "resource", targetId: string, spaceId: string) => void;
   onAddResource: (resourceType: ResourcePlacement["resourceType"], spaceId: string) => void;
+  onRemovePlacement: (id: string) => void;
+  onRemoveResource: (id: string) => void;
 }) {
   const [tab, setTab] = useState<Floor | "ALL">("1F");
   const [selectedSpaceId, setSelectedSpaceId] = useState<string | undefined>();
@@ -112,10 +116,22 @@ export function TrainingMap({
                 <div>
                   <p className="mb-1 font-bold">배치 목록</p>
                   {placements.filter((placement) => placement.spaceId === selectedSpace.id).map((placement) => (
-                    <p key={placement.id} className="rounded bg-white p-1">
-                      {placement.targetType === "household" ? `${placement.targetId}세대` : `카드 ${placement.targetId}`}
+                    <p key={placement.id} className="flex items-center justify-between gap-2 rounded bg-white p-1">
+                      <span>{placement.targetType === "household" ? `${placement.targetId}세대` : `카드 ${placement.targetId}`}</span>
+                      <button type="button" title="배치 취소" onClick={() => onRemovePlacement(placement.id)} className="rounded border border-red-200 px-1.5 text-[10px] font-bold text-red-600 hover:bg-red-50">취소</button>
                     </p>
                   ))}
+                  {!placements.some((placement) => placement.spaceId === selectedSpace.id) ? <p className="text-slate-400">배치된 카드가 없습니다.</p> : null}
+                </div>
+                <div>
+                  <p className="mb-1 font-bold">설치 자원</p>
+                  {resources.filter((resource) => resource.spaceId === selectedSpace.id).map((resource) => (
+                    <p key={resource.id} className="flex items-center justify-between gap-2 rounded bg-white p-1">
+                      <span>{resource.resourceType}</span>
+                      <button type="button" title="자원 배치 취소" onClick={() => onRemoveResource(resource.id)} className="rounded border border-red-200 px-1.5 text-[10px] font-bold text-red-600 hover:bg-red-50">취소</button>
+                    </p>
+                  ))}
+                  {!resources.some((resource) => resource.spaceId === selectedSpace.id) ? <p className="text-slate-400">설치된 자원이 없습니다.</p> : null}
                 </div>
                 </>
               ) : <p className="text-[12px] leading-5 text-slate-500">공간을 클릭하면 수용정보와 배치목록이 표시됩니다.</p>}

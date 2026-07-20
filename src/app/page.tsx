@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AppShell } from "@/components/layout/AppShell";
 import { OrientationVideo } from "@/components/intro/OrientationVideo";
+import { TrainingPrinciplesPdf } from "@/components/intro/TrainingPrinciplesPdf";
 
 export default function HomePage() {
   return (
@@ -17,8 +18,13 @@ export default function HomePage() {
             <Link href="/admin" className="rounded-md border border-slate-300 bg-white px-4 py-3 text-[14px] font-bold text-slate-700">관리자 데이터 편집</Link>
           </div>
         </div>
-        <div className="rounded-md border border-slate-200 bg-white p-4 shadow-panel">
-          <OrientationVideo />
+        <div className="space-y-5">
+          <div className="rounded-md border border-slate-200 bg-white p-4 shadow-panel">
+            <OrientationVideo />
+          </div>
+          <div className="rounded-md border border-slate-200 bg-white p-4 shadow-panel">
+            <TrainingPrinciplesPdf />
+          </div>
         </div>
       </section>
     </AppShell>

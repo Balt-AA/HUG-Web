@@ -5,23 +5,19 @@ import { useEffect, useState } from "react";
 import type { AccountInput, UserProfile } from "@/domain/auth";
 import { detailedRoleOptions, roleLabel } from "@/domain/auth";
 import type { Role } from "@/domain/types";
-import { deleteLocalAccount, listLocalAccounts, saveLocalAccount } from "@/lib/localAccounts";
-import { getSupabaseBrowser } from "@/lib/supabase/browser";
 import { useAuth } from "@/providers/AuthProvider";
 
 const emptyForm: AccountInput = { username: "", password: "", displayName: "", role: "trainee", detailedRoles: [], active: true };
 
 export function AccountManager() {
-  const { backend, profile } = useAuth();
+  const { profile, refreshProfile } = useAuth();
   const [accounts, setAccounts] = useState<UserProfile[]>([]);
   const [form, setForm] = useState<AccountInput>(emptyForm);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
 
   const api = async (method: string, body?: unknown) => {
-    const supabase = getSupabaseBrowser();
-    const token = (await supabase?.auth.getSession())?.data.session?.access_token;
-    const response = await fetch("/api/accounts", { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token ?? ""}` }, body: body ? JSON.stringify(body) : undefined });
+    const response = await fetch("/api/accounts", { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error ?? "계정 처리에 실패했습니다.");
     return data;
@@ -30,14 +26,14 @@ export function AccountManager() {
   const load = async () => {
     setLoading(true);
     try {
-      setAccounts(backend === "supabase" ? await api("GET") : await listLocalAccounts());
+      setAccounts(await api("GET") as UserProfile[]);
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : "계정을 불러오지 못했습니다.");
     } finally {
       setLoading(false);
     }
   };
-  useEffect(() => { load(); }, [backend]);
+  useEffect(() => { void load(); }, []);
 
   const save = async () => {
     setMessage("");
@@ -45,11 +41,11 @@ export function AccountManager() {
       if (!form.username.trim() || !form.displayName.trim()) throw new Error("아이디와 표시 이름을 입력하세요.");
       if (!form.id && !form.password) throw new Error("새 계정 비밀번호를 입력하세요.");
       if (form.id === profile?.id && (form.role !== "admin" || form.active === false)) throw new Error("현재 관리자 계정의 권한을 낮추거나 비활성화할 수 없습니다.");
-      if (backend === "supabase") await api(form.id ? "PATCH" : "POST", form);
-      else await saveLocalAccount(form);
+      await api(form.id ? "PATCH" : "POST", form);
       setForm(emptyForm);
       setMessage("계정을 저장했습니다.");
       await load();
+      if (form.id === profile?.id) await refreshProfile();
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : "계정을 저장하지 못했습니다.");
     }
@@ -61,17 +57,24 @@ export function AccountManager() {
       return;
     }
     if (!window.confirm(`${account.username} 계정을 삭제하시겠습니까?`)) return;
-    if (backend === "supabase") await api("DELETE", { id: account.id });
-    else await deleteLocalAccount(account.id);
-    if (form.id === account.id) setForm(emptyForm);
-    await load();
+    setMessage("");
+    try {
+      const result = await api("DELETE", { id: account.id }) as { deactivated?: boolean };
+      if (form.id === account.id) setForm(emptyForm);
+      await load();
+      setMessage(result.deactivated
+        ? "훈련 이력이 연결된 계정이라 기록 보존을 위해 비활성화했습니다."
+        : "계정을 삭제했습니다.");
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "계정을 삭제하지 못했습니다.");
+    }
   };
 
   return (
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
       <section className="overflow-hidden border border-slate-200 bg-white">
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-          <div><h2 className="text-[15px] font-bold">전체 계정</h2><p className="mt-1 text-[11px] text-slate-500">{backend === "supabase" ? "Supabase Auth" : "로컬 데모"} · {accounts.length}개</p></div>
+          <div><h2 className="text-[15px] font-bold">전체 계정</h2><p className="mt-1 text-[11px] text-slate-500">로컬 SQLite · {accounts.length}개</p></div>
           <button onClick={() => setForm(emptyForm)} className="inline-flex items-center gap-1 bg-ink px-3 py-2 text-[11px] font-bold text-white"><Plus size={13} /> 새 계정</button>
         </div>
         <div className="thin-scrollbar overflow-auto">

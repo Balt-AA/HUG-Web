@@ -9,6 +9,7 @@ import { generateAar } from "@/domain/aar";
 import type { TrainingSession } from "@/domain/types";
 import { downloadText, objectsToCsv } from "@/lib/export";
 import { loadSession, saveWbltResult } from "@/lib/storage";
+import { useAuth } from "@/providers/AuthProvider";
 
 const questions = [
   ["학습효과", "프로그램은 내가 학습을 이해하는 데 도움이 되었다."],
@@ -32,11 +33,25 @@ export default function AarPage() {
 }
 
 function AarContent() {
+  const { profile } = useAuth();
   const [session, setSession] = useState<TrainingSession | undefined>();
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [saved, setSaved] = useState(false);
   useEffect(() => setSession(loadSession()), []);
   const report = useMemo(() => (session ? generateAar(session) : undefined), [session]);
+
+  if (session && !session.completedAt && profile?.role === "trainee") {
+    return (
+      <AppShell title="Web-HUG AAR" subtitle="훈련 진행 중">
+        <div className="mx-auto max-w-4xl px-5 py-8">
+          <p className="rounded-md border border-slate-200 bg-white p-5 text-[14px] leading-7">
+            훈련이 아직 진행 중입니다. 평가표와 AAR 보고서는 교관이 훈련을 종료한 후에 열람할 수 있습니다.
+          </p>
+          <Link href="/training" className="mt-4 inline-block rounded-md bg-tealops px-4 py-3 text-[14px] font-bold text-white">훈련으로 돌아가기</Link>
+        </div>
+      </AppShell>
+    );
+  }
 
   if (!session || !report) {
     return (
@@ -58,15 +73,19 @@ function AarContent() {
             <h2 className="text-[18px] font-bold">WBLT 평가 설문</h2>
             <button
               className="rounded-md bg-ink px-3 py-2 text-[12px] font-bold text-white"
-              onClick={() => {
+              onClick={async () => {
                 const result = {
                   teamName: session.settings.teamName,
                   at: new Date().toISOString(),
                   ...Object.fromEntries(questions.map(([, q], index) => [`q${index + 1}`, answers[q] ?? ""]))
                 };
-                saveWbltResult(result);
-                downloadText("web-hug-wblt.csv", objectsToCsv([result]), "text/csv;charset=utf-8");
-                setSaved(true);
+                try {
+                  await saveWbltResult(result);
+                  downloadText("web-hug-wblt.csv", objectsToCsv([result]), "text/csv;charset=utf-8");
+                  setSaved(true);
+                } catch (error) {
+                  window.alert(error instanceof Error ? error.message : "설문 결과를 저장하지 못했습니다.");
+                }
               }}
             >
               설문 CSV export

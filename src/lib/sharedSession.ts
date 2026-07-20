@@ -1,110 +1,150 @@
-import type { TrainingSession } from "@/domain/types";
+import { io, type Socket } from "socket.io-client";
 import type { UserProfile } from "@/domain/auth";
-import { getSupabaseBrowser } from "./supabase/browser";
+import type { SessionCommand, SessionEvent } from "@/domain/sessionCommands";
+import type { TrainingSession } from "@/domain/types";
 
-const localKey = (code: string) => `web-hug-shared-session:${code.toUpperCase()}`;
-const channelName = (code: string) => `web-hug-session:${code.toUpperCase()}`;
+type ConnectionStatus = "connecting" | "connected" | "error";
+
+interface CommandAck {
+  ok: boolean;
+  revision?: number;
+  error?: string;
+}
+
+interface SharedSessionCallbacks {
+  onEvent: (event: SessionEvent) => void;
+  onPresence: (participants: UserProfile[]) => void;
+  onStatus: (status: ConnectionStatus) => void;
+  onError?: (message: string) => void;
+}
+
+let socket: Socket | undefined;
+
+function getSocket() {
+  if (!socket) {
+    socket = io({
+      path: "/socket.io",
+      autoConnect: false,
+      withCredentials: true,
+      transports: ["websocket", "polling"],
+      reconnection: true
+    });
+  }
+  return socket;
+}
+
+async function responseBody<T>(response: Response): Promise<T> {
+  const body = await response.json().catch(() => ({})) as T & { error?: string };
+  if (!response.ok) throw new Error(body.error || "서버 요청을 처리하지 못했습니다.");
+  return body;
+}
+
+export async function createSharedSession(session: TrainingSession): Promise<TrainingSession> {
+  const response = await fetch("/api/training", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ session })
+  });
+  return (await responseBody<{ session: TrainingSession }>(response)).session;
+}
 
 export async function fetchSharedSession(code: string): Promise<TrainingSession | undefined> {
   const normalized = code.trim().toUpperCase();
   if (!normalized) return undefined;
-  const supabase = getSupabaseBrowser();
-  if (supabase) {
-    const { data, error } = await supabase.from("training_sessions").select("state").eq("team_code", normalized).maybeSingle();
-    if (error) throw new Error(error.message);
-    return data?.state as TrainingSession | undefined;
-  }
-  const raw = localStorage.getItem(localKey(normalized));
-  return raw ? JSON.parse(raw) as TrainingSession : undefined;
+  const response = await fetch(`/api/training/${encodeURIComponent(normalized)}`, { cache: "no-store" });
+  if (response.status === 404) return undefined;
+  return (await responseBody<{ session: TrainingSession }>(response)).session;
 }
 
-export async function saveSharedSession(code: string, session: TrainingSession, userId?: string) {
-  const normalized = code.trim().toUpperCase();
-  if (!normalized) return;
-  const supabase = getSupabaseBrowser();
-  if (supabase) {
-    const { error } = await supabase.from("training_sessions").upsert({
-      team_code: normalized,
-      team_name: session.settings.teamName,
-      state: session,
-      updated_by: userId ?? null
-    }, { onConflict: "team_code" });
-    if (error) throw new Error(error.message);
-    return;
-  }
-  const serialized = JSON.stringify(session);
-  localStorage.setItem(localKey(normalized), serialized);
-  if (typeof BroadcastChannel !== "undefined") {
-    const channel = new BroadcastChannel(channelName(normalized));
-    channel.postMessage(session);
-    channel.close();
-  }
+function connectSocket(): Promise<Socket> {
+  const current = getSocket();
+  if (current.connected) return Promise.resolve(current);
+  return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      cleanup();
+      reject(new Error("실시간 서버 연결 시간이 초과되었습니다."));
+    }, 8_000);
+    const connected = () => {
+      cleanup();
+      resolve(current);
+    };
+    const failed = (error: Error) => {
+      cleanup();
+      reject(new Error(error.message || "실시간 서버에 연결하지 못했습니다."));
+    };
+    const cleanup = () => {
+      window.clearTimeout(timer);
+      current.off("connect", connected);
+      current.off("connect_error", failed);
+    };
+    current.once("connect", connected);
+    current.once("connect_error", failed);
+    current.connect();
+  });
 }
 
-export function subscribeSharedSession(code: string, onSession: (session: TrainingSession) => void) {
-  const normalized = code.trim().toUpperCase();
-  const supabase = getSupabaseBrowser();
-  if (supabase) {
-    const channel = supabase.channel(channelName(normalized)).on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "training_sessions", filter: `team_code=eq.${normalized}` },
-      (payload) => {
-        const row = payload.new as { state?: TrainingSession };
-        if (row.state) onSession(row.state);
-      }
-    ).subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }
-  const broadcast = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(channelName(normalized)) : undefined;
-  const receive = (event: MessageEvent<TrainingSession>) => onSession(event.data);
-  broadcast?.addEventListener("message", receive);
-  const storage = (event: StorageEvent) => {
-    if (event.key === localKey(normalized) && event.newValue) onSession(JSON.parse(event.newValue) as TrainingSession);
-  };
-  window.addEventListener("storage", storage);
-  return () => {
-    broadcast?.removeEventListener("message", receive);
-    broadcast?.close();
-    window.removeEventListener("storage", storage);
-  };
-}
-
-export function subscribePresence(code: string, profile: UserProfile, onMembers: (members: UserProfile[]) => void) {
-  const normalized = code.trim().toUpperCase();
-  const supabase = getSupabaseBrowser();
-  if (supabase) {
-    const channel = supabase.channel(`presence:${normalized}`, { config: { presence: { key: profile.id } } });
-    channel.on("presence", { event: "sync" }, () => {
-      const members = Object.values(channel.presenceState()).flatMap((entries) => entries).map((entry) => (entry as unknown as { profile: UserProfile }).profile).filter(Boolean);
-      onMembers(Array.from(new Map(members.map((member) => [member.id, member])).values()));
-    }).subscribe(async (status) => {
-      if (status === "SUBSCRIBED") await channel.track({ profile, onlineAt: new Date().toISOString() });
+function emitWithAck(current: Socket, event: string, payload: unknown): Promise<CommandAck> {
+  return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error("서버 응답 시간이 초과되었습니다.")), 8_000);
+    current.emit(event, payload, (ack: CommandAck) => {
+      window.clearTimeout(timer);
+      if (!ack?.ok) reject(new Error(ack?.error || "서버가 요청을 거부했습니다."));
+      else resolve(ack);
     });
-    return () => { supabase.removeChannel(channel); };
-  }
-  const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(`web-hug-presence:${normalized}`) : undefined;
-  const members = new Map<string, { profile: UserProfile; seenAt: number }>([[profile.id, { profile, seenAt: Date.now() }]]);
-  const publish = () => {
-    channel?.postMessage({ type: "presence", profile });
-    const now = Date.now();
-    for (const [id, member] of members) if (now - member.seenAt > 12_000) members.delete(id);
-    onMembers(Array.from(members.values()).map((member) => member.profile));
-  };
-  const receive = (event: MessageEvent<{ type: string; profile: UserProfile }>) => {
-    if (event.data.type === "hello") publish();
-    if (event.data.type === "presence") {
-      members.set(event.data.profile.id, { profile: event.data.profile, seenAt: Date.now() });
-      onMembers(Array.from(members.values()).map((member) => member.profile));
+  });
+}
+
+export async function sendSessionCommand(code: string, command: SessionCommand): Promise<number> {
+  const current = await connectSocket();
+  const ack = await emitWithAck(current, "session:command", { code: code.trim().toUpperCase(), command });
+  return ack.revision ?? 0;
+}
+
+export function subscribeSharedSession(code: string, callbacks: SharedSessionCallbacks) {
+  const normalized = code.trim().toUpperCase();
+  const current = getSocket();
+
+  const join = async () => {
+    callbacks.onStatus("connecting");
+    try {
+      await emitWithAck(current, "session:join", { code: normalized });
+      callbacks.onStatus("connected");
+    } catch (error) {
+      callbacks.onStatus("error");
+      callbacks.onError?.(error instanceof Error ? error.message : "공유 세션에 연결하지 못했습니다.");
     }
   };
-  channel?.addEventListener("message", receive);
-  channel?.postMessage({ type: "hello", profile });
-  publish();
-  const heartbeat = window.setInterval(publish, 4_000);
-  return () => {
-    window.clearInterval(heartbeat);
-    channel?.postMessage({ type: "leave", profile });
-    channel?.removeEventListener("message", receive);
-    channel?.close();
+  const onConnect = () => void join();
+  const onDisconnect = () => callbacks.onStatus("connecting");
+  const onConnectError = (error: Error) => {
+    callbacks.onStatus("error");
+    callbacks.onError?.(error.message);
   };
+  const onEvent = (event: SessionEvent) => {
+    if (event.code === normalized) callbacks.onEvent(event);
+  };
+  const onPresence = (message: { code: string; participants: UserProfile[] }) => {
+    if (message.code === normalized) callbacks.onPresence(message.participants);
+  };
+
+  current.on("connect", onConnect);
+  current.on("disconnect", onDisconnect);
+  current.on("connect_error", onConnectError);
+  current.on("session:event", onEvent);
+  current.on("session:presence", onPresence);
+  if (current.connected) void join();
+  else current.connect();
+
+  return () => {
+    current.off("connect", onConnect);
+    current.off("disconnect", onDisconnect);
+    current.off("connect_error", onConnectError);
+    current.off("session:event", onEvent);
+    current.off("session:presence", onPresence);
+  };
+}
+
+export function disconnectRealtime() {
+  socket?.disconnect();
+  socket = undefined;
 }

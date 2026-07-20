@@ -36,19 +36,24 @@ export function CardDeckPanel({
 }) {
   const latest = getCurrentCard(deck, revealedDeckNos);
   const [cardTab, setCardTab] = useState<"evacuee" | "event">("evacuee");
+  const [selectedDeckNo, setSelectedDeckNo] = useState<number>();
   useEffect(() => {
-    if (latest) setCardTab(latest.type);
+    if (latest) {
+      setCardTab(latest.type);
+      setSelectedDeckNo(undefined);
+    }
   }, [latest]);
   const revealedCards = useMemo(
     () => revealedDeckNos.map((deckNo) => deck.find((card) => card.deckNo === deckNo)).filter(Boolean) as DeckCard[],
     [deck, revealedDeckNos]
   );
-  const current = revealedCards.filter((card) => card.type === cardTab).at(-1);
+  const tabCards = revealedCards.filter((card) => card.type === cardTab);
+  const current = tabCards.find((card) => card.deckNo === selectedDeckNo) ?? tabCards.at(-1);
   const upcoming = deckMode === "manual-events"
     ? deck.find((card) => card.type === "evacuee" && !revealedDeckNos.includes(card.deckNo))
     : nextCard(deck, revealedDeckNos);
   const upcomingEvent = deck.find((card) => card.type === "event" && !revealedDeckNos.includes(card.deckNo));
-  const previous = revealedCards.filter((card) => card.type === cardTab && card.deckNo !== current?.deckNo);
+  const previous = tabCards.filter((card) => card.deckNo !== current?.deckNo);
   const evacueeCount = revealedCards.filter((card) => card.type === "evacuee").length;
   const eventCount = revealedCards.filter((card) => card.type === "event").length;
 
@@ -83,6 +88,12 @@ export function CardDeckPanel({
         <Legend color="bg-rose-200" label="완파" /><Legend color="bg-amber-200" label="반파" /><Legend color="bg-sky-200" label="부분파손" /><Legend color="bg-white" label="일시대피" /><Legend color="bg-emerald-200" label="배치 이벤트" />
       </div>
       <div className="thin-scrollbar min-h-0 flex-1 overflow-auto p-3">
+        {selectedDeckNo != null && current?.deckNo === selectedDeckNo ? (
+          <div className="mb-2 flex items-center justify-between rounded bg-slate-100 px-2 py-1.5 text-[11px]">
+            <span className="font-bold text-slate-600">이전 카드 #{selectedDeckNo} 다시 보는 중</span>
+            <button onClick={() => setSelectedDeckNo(undefined)} className="font-bold text-tealops underline">최신 카드로</button>
+          </div>
+        ) : null}
         {current ? (
           current.type === "evacuee" ? (
             <EvacueeCardView
@@ -99,11 +110,17 @@ export function CardDeckPanel({
           </div>
         )}
         <h3 className="mt-5 text-[12px] font-bold text-slate-500">이전 카드</h3>
+        <p className="mt-1 text-[10px] leading-4 text-slate-400">카드를 클릭하면 전체 내용을 다시 확인하고 재등록·재배치할 수 있습니다.</p>
         <div className="mt-2 space-y-2">
-          {previous.slice(-12).reverse().map((card) => (
-            <div key={`${card.type}-${card.deckNo}`} className={`rounded border p-2 text-[12px] ${card.type === "event" ? (card.actionMode === "placement" ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-white") : card.residenceStatus === "destroyed" ? "border-rose-200 bg-rose-50" : card.residenceStatus === "half_damaged" ? "border-amber-200 bg-amber-50" : card.residenceStatus === "partial_damaged" ? "border-sky-200 bg-sky-50" : "border-slate-200 bg-white"}`}>
+          {previous.slice().reverse().map((card) => (
+            <button
+              type="button"
+              onClick={() => setSelectedDeckNo(card.deckNo)}
+              key={`${card.type}-${card.deckNo}`}
+              className={`block w-full rounded border p-2 text-left text-[12px] hover:border-tealops ${card.type === "event" ? (card.actionMode === "placement" ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-white") : card.residenceStatus === "destroyed" ? "border-rose-200 bg-rose-50" : card.residenceStatus === "half_damaged" ? "border-amber-200 bg-amber-50" : card.residenceStatus === "partial_damaged" ? "border-sky-200 bg-sky-50" : "border-slate-200 bg-white"}`}
+            >
               <span className="font-bold">#{card.deckNo}</span> {card.type === "evacuee" ? card.personLabel : card.content}
-            </div>
+            </button>
           ))}
         </div>
       </div>

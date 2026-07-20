@@ -1,80 +1,116 @@
-import { createClient } from "@supabase/supabase-js";
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
+import type { AccountInput, UserProfile } from "@/domain/auth";
+import { detailedRoleOptions } from "@/domain/auth";
+import type { Role } from "@/domain/types";
+import { getDb } from "@/server/db";
+import { errorResponse, HttpError, requireProfile, requireSameOrigin } from "@/server/http";
+import { hashPassword } from "@/server/password";
 
-function clients() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !anon || !service) return undefined;
-  return { auth: createClient(url, anon), admin: createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } }) };
+interface AccountRow {
+  id: string;
+  username: string;
+  display_name: string;
+  role: Role;
+  detailed_roles: string;
+  active: number;
 }
 
-async function requireAdmin(request: NextRequest) {
-  const pair = clients();
-  if (!pair) return { error: NextResponse.json({ error: "Supabase 관리자 환경변수가 설정되지 않았습니다." }, { status: 503 }) };
-  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!token) return { error: NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 }) };
-  const { data } = await pair.auth.auth.getUser(token);
-  if (!data.user) return { error: NextResponse.json({ error: "유효하지 않은 로그인입니다." }, { status: 401 }) };
-  const { data: profile } = await pair.admin.from("profiles").select("role, active").eq("id", data.user.id).single();
-  if (profile?.role !== "admin" || profile.active === false) return { error: NextResponse.json({ error: "활성 관리자 권한이 필요합니다." }, { status: 403 }) };
-  return { admin: pair.admin, requesterId: data.user.id };
+function fromRow(row: AccountRow): UserProfile {
+  return { id: row.id, username: row.username, displayName: row.display_name, role: row.role, detailedRoles: JSON.parse(row.detailed_roles), active: row.active === 1 };
 }
 
-function validUsername(value: unknown) {
-  return typeof value === "string" && /^[a-zA-Z0-9._-]{3,40}$/.test(value);
+function validate(input: AccountInput, editing: boolean) {
+  if (!/^[a-zA-Z0-9._-]{3,40}$/.test(input.username || "")) throw new HttpError("아이디는 영문·숫자와 ._-만 사용해 3~40자로 입력하세요.");
+  if (!input.displayName?.trim()) throw new HttpError("표시 이름을 입력하세요.");
+  if (!(["trainee", "instructor", "admin"] as Role[]).includes(input.role)) throw new HttpError("올바른 권한을 선택하세요.");
+  if (!editing && !input.password) throw new HttpError("새 계정에는 비밀번호가 필요합니다.");
+  if (input.password && (input.password.length < 8 || input.password.length > 256)) throw new HttpError("비밀번호는 8자 이상 256자 이하로 입력하세요.");
+  if (input.detailedRoles.some((role) => !detailedRoleOptions.includes(role))) throw new HttpError("올바르지 않은 세부 역할이 포함되어 있습니다.");
 }
 
-export async function GET(request: NextRequest) {
-  const guard = await requireAdmin(request);
-  if (guard.error) return guard.error;
-  const { data, error } = await guard.admin!.from("profiles").select("*").order("created_at");
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json((data ?? []).map((row) => ({ id: row.id, username: row.username, displayName: row.display_name, role: row.role, detailedRoles: row.detailed_roles ?? [], active: row.active })));
+export async function GET(request: Request) {
+  try {
+    requireProfile(request, ["admin"]);
+    const rows = getDb().prepare("select id, username, display_name, role, detailed_roles, active from users order by created_at").all() as AccountRow[];
+    return NextResponse.json(rows.map(fromRow));
+  } catch (error) { return errorResponse(error); }
 }
 
-export async function POST(request: NextRequest) {
-  const guard = await requireAdmin(request);
-  if (guard.error) return guard.error;
-  const input = await request.json();
-  if (!validUsername(input.username) || !input.password || !input.displayName) return NextResponse.json({ error: "아이디(영문·숫자 3~40자), 비밀번호, 표시 이름이 필요합니다." }, { status: 400 });
-  const email = `${String(input.username).toLowerCase()}@webhug.local`;
-  const { data, error } = await guard.admin!.auth.admin.createUser({ email, password: input.password, email_confirm: true });
-  if (error || !data.user) return NextResponse.json({ error: error?.message ?? "계정 생성 실패" }, { status: 400 });
-  const { error: profileError } = await guard.admin!.from("profiles").upsert({ id: data.user.id, username: input.username, display_name: input.displayName, role: input.role, detailed_roles: input.detailedRoles ?? [], active: input.active !== false });
-  if (profileError) {
-    await guard.admin!.auth.admin.deleteUser(data.user.id);
-    return NextResponse.json({ error: profileError.message }, { status: 400 });
+export async function POST(request: Request) {
+  try {
+    requireSameOrigin(request);
+    requireProfile(request, ["admin"]);
+    const input = await request.json() as AccountInput;
+    validate(input, false);
+    const now = new Date().toISOString();
+    getDb().prepare(`insert into users (id, username, password_hash, display_name, role, detailed_roles, active, created_at, updated_at)
+      values (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(randomUUID(), input.username.trim(), hashPassword(input.password!), input.displayName.trim(), input.role,
+        JSON.stringify(input.role === "trainee" ? input.detailedRoles : []), input.active === false ? 0 : 1, now, now);
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    if (error instanceof Error && /unique/i.test(error.message)) return errorResponse(new HttpError("이미 사용 중인 아이디입니다.", 409));
+    return errorResponse(error);
   }
-  return NextResponse.json({ id: data.user.id });
 }
 
-export async function PATCH(request: NextRequest) {
-  const guard = await requireAdmin(request);
-  if (guard.error) return guard.error;
-  const input = await request.json();
-  if (!input.id) return NextResponse.json({ error: "계정 ID가 필요합니다." }, { status: 400 });
-  if (!validUsername(input.username)) return NextResponse.json({ error: "아이디는 영문·숫자와 ._-만 사용해 3~40자로 입력하세요." }, { status: 400 });
-  if (input.id === guard.requesterId && (input.role !== "admin" || input.active === false)) {
-    return NextResponse.json({ error: "현재 관리자 계정의 권한을 낮추거나 비활성화할 수 없습니다." }, { status: 400 });
+export async function PATCH(request: Request) {
+  try {
+    requireSameOrigin(request);
+    const requester = requireProfile(request, ["admin"]);
+    const input = await request.json() as AccountInput;
+    if (!input.id) throw new HttpError("계정 ID가 필요합니다.");
+    validate(input, true);
+    if (input.id === requester.id && (input.role !== "admin" || input.active === false)) throw new HttpError("현재 관리자 계정의 권한을 낮추거나 비활성화할 수 없습니다.");
+    const existing = getDb().prepare("select id from users where id = ?").get(input.id);
+    if (!existing) throw new HttpError("계정을 찾을 수 없습니다.", 404);
+    const fields = [input.username.trim(), input.displayName.trim(), input.role, JSON.stringify(input.role === "trainee" ? input.detailedRoles : []), input.active === false ? 0 : 1, new Date().toISOString()];
+    if (input.password) {
+      getDb().prepare("update users set username = ?, display_name = ?, role = ?, detailed_roles = ?, active = ?, updated_at = ?, password_hash = ? where id = ?")
+        .run(...fields, hashPassword(input.password), input.id);
+    } else {
+      getDb().prepare("update users set username = ?, display_name = ?, role = ?, detailed_roles = ?, active = ?, updated_at = ? where id = ?")
+        .run(...fields, input.id);
+    }
+    if (input.active === false) getDb().prepare("delete from login_sessions where user_id = ?").run(input.id);
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    if (error instanceof Error && /unique/i.test(error.message)) return errorResponse(new HttpError("이미 사용 중인 아이디입니다.", 409));
+    return errorResponse(error);
   }
-  const authAttributes = { email: `${String(input.username).toLowerCase()}@webhug.local`, email_confirm: true, ...(input.password ? { password: input.password } : {}) };
-  {
-    const { error } = await guard.admin!.auth.admin.updateUserById(input.id, authAttributes);
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-  }
-  const { error } = await guard.admin!.from("profiles").update({ username: input.username, display_name: input.displayName, role: input.role, detailed_roles: input.detailedRoles ?? [], active: input.active !== false }).eq("id", input.id);
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-  return NextResponse.json({ ok: true });
 }
 
-export async function DELETE(request: NextRequest) {
-  const guard = await requireAdmin(request);
-  if (guard.error) return guard.error;
-  const { id } = await request.json();
-  if (!id) return NextResponse.json({ error: "계정 ID가 필요합니다." }, { status: 400 });
-  if (id === guard.requesterId) return NextResponse.json({ error: "현재 로그인한 관리자 계정은 삭제할 수 없습니다." }, { status: 400 });
-  const { error } = await guard.admin!.auth.admin.deleteUser(id);
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-  return NextResponse.json({ ok: true });
+export async function DELETE(request: Request) {
+  try {
+    requireSameOrigin(request);
+    const requester = requireProfile(request, ["admin"]);
+    const input = await request.json() as { id?: string };
+    if (!input.id) throw new HttpError("계정 ID가 필요합니다.");
+    if (input.id === requester.id) throw new HttpError("현재 로그인한 관리자 계정은 삭제할 수 없습니다.");
+    const db = getDb();
+    const existing = db.prepare("select id from users where id = ?").get(input.id);
+    if (!existing) throw new HttpError("계정을 찾을 수 없습니다.", 404);
+
+    const hasAuditHistory = db.prepare(`
+      select exists(
+        select 1 from training_sessions where created_by = ?
+        union all select 1 from session_commands where actor_id = ?
+        union all select 1 from media_files where updated_by = ?
+        union all select 1 from wblt_results where user_id = ?
+      ) as found
+    `).get(input.id, input.id, input.id, input.id) as { found: number };
+
+    const transaction = db.transaction(() => {
+      db.prepare("delete from login_sessions where user_id = ?").run(input.id);
+      if (hasAuditHistory.found === 1) {
+        db.prepare("update users set active = 0, updated_at = ? where id = ?")
+          .run(new Date().toISOString(), input.id);
+      } else {
+        db.prepare("delete from users where id = ?").run(input.id);
+      }
+    });
+    transaction();
+    return NextResponse.json({ ok: true, deactivated: hasAuditHistory.found === 1 });
+  } catch (error) { return errorResponse(error); }
 }

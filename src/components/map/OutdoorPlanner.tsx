@@ -13,7 +13,9 @@ export function OutdoorPlanner({
   households,
   evacuees,
   resources,
-  onPlace
+  onPlace,
+  onRemovePlacement,
+  onRemoveResource
 }: {
   mapSpaces: MapSpaceType[];
   placements: Placement[];
@@ -21,6 +23,8 @@ export function OutdoorPlanner({
   evacuees: EvacueePersonCard[];
   resources: ResourcePlacement[];
   onPlace: (targetType: "person" | "household" | "resource", targetId: string, spaceId: string) => void;
+  onRemovePlacement: (id: string) => void;
+  onRemoveResource: (id: string) => void;
 }) {
   const [selectedSpaceId, setSelectedSpaceId] = useState<string>();
   const spaces = useMemo(() => mapSpaces.filter((space) => ["OUTDOOR", "GYM"].includes(space.floor)), [mapSpaces]);
@@ -63,7 +67,24 @@ export function OutdoorPlanner({
             <p className="text-[14px] font-bold">{selected.label}</p>
             <p>현재 인원 {countPersonsInSpace(selected.id, placements, households, evacuees)}명</p>
             <p>수용 기준 {getSpaceCapacity(selected, "initial") || "해당 없음"}</p>
-            <p>설치 자원 {resources.filter((resource) => resource.spaceId === selected.id).length}개</p>
+            <div className="mt-2">
+              <p className="font-bold">배치 목록</p>
+              {placements.filter((placement) => placement.spaceId === selected.id).map((placement) => (
+                <p key={placement.id} className="mt-1 flex items-center justify-between gap-2 rounded bg-white p-1">
+                  <span>{placement.targetType === "household" ? `${placement.targetId}세대` : `카드 ${placement.targetId}`}</span>
+                  <button type="button" title="배치 취소" onClick={() => onRemovePlacement(placement.id)} className="rounded border border-red-200 px-1.5 text-[10px] font-bold text-red-600 hover:bg-red-50">취소</button>
+                </p>
+              ))}
+            </div>
+            <div className="mt-2">
+              <p className="font-bold">설치 자원</p>
+              {resources.filter((resource) => resource.spaceId === selected.id).map((resource) => (
+                <p key={resource.id} className="mt-1 flex items-center justify-between gap-2 rounded bg-white p-1">
+                  <span>{resource.resourceType}</span>
+                  <button type="button" title="자원 배치 취소" onClick={() => onRemoveResource(resource.id)} className="rounded border border-red-200 px-1.5 text-[10px] font-bold text-red-600 hover:bg-red-50">취소</button>
+                </p>
+              ))}
+            </div>
           </div>
         ) : <p className="mt-2 border-b border-slate-200 pb-3 text-[11px] leading-5 text-slate-500">운동장 구역을 선택하면 배치 현황을 확인할 수 있습니다.</p>}
         <h3 className="mt-3 text-[12px] font-bold">자원 목록</h3>

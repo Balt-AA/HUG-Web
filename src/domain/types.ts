@@ -168,6 +168,7 @@ export interface DecisionLog {
     | "REGISTER_EVACUEE"
     | "PLACE_CARD"
     | "MOVE_CARD"
+    | "REMOVE_CARD"
     | "HANDLE_EVENT"
     | "ADD_RESOURCE"
     | "VALIDATE"

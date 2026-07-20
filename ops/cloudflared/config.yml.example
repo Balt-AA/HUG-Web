@@ -1,0 +1,8 @@
+tunnel: YOUR_TUNNEL_UUID
+credentials-file: /Users/YOUR_MAC_USER/.cloudflared/YOUR_TUNNEL_UUID.json
+protocol: http2
+
+ingress:
+  - hostname: hug.example.org
+    service: http://127.0.0.1:3000
+  - service: http_status:404
