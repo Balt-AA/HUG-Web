@@ -1,6 +1,6 @@
 # Web-HUG
 
-AI 기반 임시주거시설 운영 도상훈련 웹 프로그램입니다. 로컬 Mac 또는 무료 서버리스 클라우드에서 최대 15명 내외가 같은 훈련 세션에 참여할 수 있습니다.
+AI 기반 임시주거시설 운영 도상훈련 웹 프로그램입니다. 로컬 Mac·Windows PC 또는 무료 서버리스 클라우드에서 최대 15명 내외가 같은 훈련 세션에 참여할 수 있습니다.
 
 ## 시스템 구성
 
@@ -17,14 +17,15 @@ AI 기반 임시주거시설 운영 도상훈련 웹 프로그램입니다. 로�
 
 ## 요구 환경
 
-- macOS
+- macOS 또는 Windows 11
+- Git
 - Node.js 24 LTS 이상
 - npm
 - 외부 접속 시 `cloudflared`
 
 ## 최초 실행
 
-새 컴퓨터에서는 Node.js 24를 설치하고 다음 한 명령을 실행하는 방법이 가장 간단합니다.
+새 컴퓨터에서는 Git과 Node.js 24를 설치하고 다음 한 명령을 실행하는 방법이 가장 간단합니다. PowerShell, macOS 터미널에서 같은 명령을 사용합니다.
 
 ```bash
 npm run setup:local
@@ -74,13 +75,17 @@ WEBHUG_HOST=0.0.0.0
 PORT=3000
 ```
 
-서버를 다시 시작한 뒤 Mac의 로컬 IP를 확인합니다.
+서버를 다시 시작한 뒤 서버 컴퓨터의 로컬 IP를 확인합니다.
 
 ```bash
+# macOS
 ipconfig getifaddr en0
+
+# Windows PowerShell
+ipconfig
 ```
 
-교육생은 `http://MAC_IP:3000`으로 접속합니다. macOS 방화벽이 Node.js의 수신 연결을 물으면 허용합니다.
+교육생은 `http://서버_PC_IP:3000`으로 접속합니다. macOS 또는 Windows 방화벽이 Node.js의 수신 연결을 물으면 개인 네트워크에 한해 허용합니다.
 
 ### 인터넷에서 접속
 
@@ -134,7 +139,7 @@ Vercel Hobby는 개인의 비상업적 용도에 한해 무료입니다. 연구�
 
 새 DB로 시작하거나 현재 로컬 계정·기록을 선택적으로 옮기는 전체 절차는 [`ops/vercel/README.md`](ops/vercel/README.md)에 있습니다. 로컬 DB 이전 파일은 계정 해시와 훈련 기록을 포함하므로 Git에 올리지 않습니다. 업로드한 동영상과 PDF는 배포 후 관리자 화면에서 다시 등록합니다.
 
-## 자동 시작
+## macOS 자동 시작
 
 먼저 프로덕션 빌드를 만든 다음 현재 사용자용 LaunchAgent를 설치합니다.
 

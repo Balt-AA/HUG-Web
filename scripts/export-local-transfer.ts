@@ -83,7 +83,7 @@ async function main() {
     chmodSync(archivePath, 0o600);
     console.log(`[Web-HUG] 로컬 전송 파일 생성 완료: ${archivePath}`);
     console.log(`[Web-HUG] 계정 ${counts.users}개, 진행·종료 세션 ${counts.sessions}개, 종료 기록 ${counts.records}개`);
-    console.log("[Web-HUG] 민감한 계정 데이터가 포함되어 있습니다. AirDrop, 암호화 USB 등으로만 옮기고 Git에 올리지 마세요.");
+    console.log("[Web-HUG] 민감한 계정 데이터가 포함되어 있습니다. USB·외장 저장장치 등으로 옮기고 Git에 올리지 마세요.");
   } finally {
     await rm(staging, { recursive: true, force: true });
   }

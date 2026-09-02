@@ -6,13 +6,14 @@
 
 - GitHub: `https://github.com/Balt-AA/HUG-Web.git`
 - 작업 브랜치: `codex/webhug`
+- 대상 OS: macOS와 Windows 11
 - 런타임: Node.js 24~26, Next.js 15 App Router, TypeScript
 - 로컬 서버: Next.js + Socket.IO 커스텀 서버 `server.ts`
 - 로컬 저장: SQLite `data/web-hug.db`, 업로드 `data/uploads/`
 - 인증: HttpOnly 쿠키, 교육생·강사·관리자 역할
 - 외부 AI 기본값: `AI_PROVIDER=mock`
 
-다른 컴퓨터에서 시작할 때 `npm run setup:local`을 실행한다. LAN 서버로 쓸 경우 `npm run setup:lan`을 사용한다. 기존 계정과 세션 이전은 `docs/LOCAL_TRANSFER.md`를 따른다.
+Windows 컴퓨터에서 시작할 때 PowerShell로 `npm run setup:local`을 실행한다. LAN 서버로 쓸 경우 `npm run setup:lan`을 사용한다. Mac의 기존 계정과 세션 이전은 `docs/LOCAL_TRANSFER.md`를 따른다. Windows에서도 `npm start`가 작동하도록 `cross-env`를 사용한다.
 
 ## 최근 구현된 동작
 

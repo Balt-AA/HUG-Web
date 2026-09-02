@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readFile, rename, rm } from "node:fs/promises";
-import { basename, isAbsolute, normalize, resolve } from "node:path";
+import { basename, posix, resolve } from "node:path";
 import { loadEnvConfig } from "@next/env";
 import Database from "better-sqlite3";
 import { getDataDir, usingRemoteDatabase } from "../src/server/db";
@@ -24,13 +24,14 @@ function verifyArchiveEntries(archivePath: string) {
   for (const entry of entries) {
     const clean = entry.replace(/^\.\//, "").replace(/\/$/, "");
     if (!clean) continue;
-    const normalized = normalize(clean);
+    const normalized = posix.normalize(clean.replaceAll("\\", "/"));
     const allowed = normalized === "manifest.json"
       || normalized === "web-hug.db"
       || normalized === "bootstrap-admin.txt"
       || normalized === "uploads"
       || normalized.startsWith(`uploads/`);
-    if (isAbsolute(entry) || normalized === ".." || normalized.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) || !allowed) {
+    const absoluteWindowsPath = /^[A-Za-z]:\//.test(normalized);
+    if (posix.isAbsolute(normalized) || absoluteWindowsPath || normalized === ".." || normalized.startsWith("../") || !allowed) {
       throw new Error(`허용되지 않은 전송 파일 항목입니다: ${entry}`);
     }
   }
