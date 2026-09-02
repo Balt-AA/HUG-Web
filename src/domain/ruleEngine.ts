@@ -9,8 +9,22 @@ import type {
   RuleWarning,
   TrainingSession
 } from "./types";
+import { isOutdoorZoneResource, isVehicleOrLogisticsResource } from "./resources";
 
 const distance = (a: MapSpace, b: MapSpace) => Math.hypot(a.x - b.x, a.y - b.y);
+
+const fixedGymAreas = [
+  { id: "gym-stage", label: "무대", x: 28, y: 0, w: 44, h: 10 },
+  { id: "gym-storage-1", label: "창고 1", x: 0, y: 0, w: 14, h: 18 },
+  { id: "gym-storage-2", label: "창고 2", x: 86, y: 0, w: 14, h: 18 },
+  { id: "gym-terrace", label: "콘크리트 테라스", x: 22, y: 91, w: 56, h: 9 },
+  { id: "gym-entry-a", label: "출입구 A", x: 3, y: 91, w: 15, h: 9 },
+  { id: "gym-entry-b", label: "출입구 B", x: 82, y: 91, w: 15, h: 9 }
+];
+
+function overlaps(left: { x: number; y: number; w: number; h: number }, right: { x: number; y: number; w: number; h: number }) {
+  return left.x < right.x + right.w && left.x + left.w > right.x && left.y < right.y + right.h && left.y + left.h > right.y;
+}
 
 export function getSpaceCapacity(space: MapSpace, standard: "initial" | "recovery"): number {
   if (space.areaM2) {
@@ -74,6 +88,7 @@ export function validateSession(session: TrainingSession): RuleWarning[] {
   }
 
   const placementZones = (session.customGymZones ?? []).filter((zone) => zone.kind === "placement");
+  const passageZones = (session.customGymZones ?? []).filter((zone) => zone.kind === "passage");
   for (const zone of placementZones) {
     if (!zone.capacity || !zone.areaM2 || Math.abs(zone.areaM2 - zone.capacity * 2.6) > 0.05) {
       warnings.push({
@@ -84,6 +99,48 @@ export function validateSession(session: TrainingSession): RuleWarning[] {
         targetId: zone.id
       });
     }
+    const occupants = session.placements
+      .filter((placement) => placement.spaceId === "gym-main" && placement.zoneId === zone.id)
+      .reduce((sum, placement) => placement.targetType === "household"
+        ? sum + (session.households.find((household) => String(household.householdNo) === placement.targetId)?.memberCount ?? 0)
+        : sum + (placement.targetType === "person" ? 1 : 0), 0);
+    if (zone.capacity && occupants > zone.capacity) {
+      warnings.push({
+        ruleId: "gym-zone-capacity",
+        severity: "critical",
+        message: `체육관 수용구역 초과: ${zone.label} 현재 ${occupants}명 / 계획 ${zone.capacity}명`,
+        recommendedAction: "세대를 더 큰 수용구역으로 옮기거나 1인당 2.6㎡ 기준으로 새 구역을 만드세요.",
+        targetId: zone.id
+      });
+    }
+    const blockedArea = fixedGymAreas.find((area) => overlaps(zone, area));
+    if (blockedArea) {
+      warnings.push({
+        ruleId: "gym-zone-fixed-overlap",
+        severity: "warning",
+        message: `체육관 배치구역이 ${blockedArea.label}과 겹칩니다: ${zone.label}`,
+        recommendedAction: "무대·창고·테라스·출입구를 비우고 수용구역을 이동하세요.",
+        targetId: zone.id
+      });
+    }
+    if (passageZones.some((passage) => overlaps(zone, passage))) {
+      warnings.push({
+        ruleId: "gym-zone-passage-overlap",
+        severity: "warning",
+        message: `체육관 배치구역이 이동 통로와 겹칩니다: ${zone.label}`,
+        recommendedAction: "통로 폭을 확보하도록 수용구역 또는 통로 위치를 조정하세요.",
+        targetId: zone.id
+      });
+    }
+  }
+  const unzonedGymPlacements = session.placements.filter((placement) => placement.spaceId === "gym-main" && placement.targetType !== "resource" && !placement.zoneId);
+  if (unzonedGymPlacements.length) {
+    warnings.push({
+      ruleId: "gym-placement-without-zone",
+      severity: "warning",
+      message: `체육관 수용구역에 연결되지 않은 배치가 ${unzonedGymPlacements.length}건 있습니다.`,
+      recommendedAction: "각 세대를 1인당 2.6㎡로 만든 수용구역에 다시 배치하세요."
+    });
   }
   const allocatedGymArea = placementZones.reduce((sum, zone) => sum + (zone.areaM2 ?? 0), 0);
   if (allocatedGymArea > 420) {
@@ -93,6 +150,27 @@ export function validateSession(session: TrainingSession): RuleWarning[] {
       message: `체육관 배치구역 총면적 초과: ${allocatedGymArea.toFixed(1)}㎡ / 체육관 420㎡`,
       recommendedAction: "통로·무대·창고 면적을 고려해 배치구역 수 또는 수용인원을 줄이세요."
     });
+  }
+
+  for (const resource of session.resources) {
+    const space = session.mapSpaces.find((item) => item.id === resource.spaceId);
+    if (space && isOutdoorZoneResource(resource.resourceType) && space.floor !== "OUTDOOR") {
+      warnings.push({
+        ruleId: "outdoor-zone-indoors",
+        severity: "warning",
+        message: `${resource.resourceType}이 실내 공간 ${space.label}에 배치되어 있습니다.`,
+        recommendedAction: "차량 접근, 환기, 위생 동선을 고려해 운동장·주차장·시설 외부에 배치하세요.",
+        targetId: resource.id
+      });
+    } else if (space && isVehicleOrLogisticsResource(resource.resourceType) && space.floor !== "OUTDOOR") {
+      warnings.push({
+        ruleId: "vehicle-resource-indoors",
+        severity: "warning",
+        message: `${resource.resourceType}의 차량·물류 동선을 실내 ${space.label}에서 확보하기 어렵습니다.`,
+        recommendedAction: "응급차 동선을 침범하지 않는 옥외 위치를 검토하세요.",
+        targetId: resource.id
+      });
+    }
   }
 
   const spacesById = new Map(session.mapSpaces.map((space) => [space.id, space]));
@@ -111,7 +189,7 @@ export function validateSession(session: TrainingSession): RuleWarning[] {
   const toiletSpaces = session.mapSpaces.filter((space) => space.kind === "toilet");
   const petSpaces = new Set([
     ...session.mapSpaces.filter((space) => space.allowPets).map((space) => space.id),
-    ...session.resources.filter((resource) => resource.resourceType === "반려동물 구역").map((resource) => resource.spaceId)
+    ...session.resources.filter((resource) => ["반려동물 구역", "소동물 보호구역(토끼장·새장)"].includes(resource.resourceType)).map((resource) => resource.spaceId)
   ]);
 
   for (const person of revealedEvacuees) {
@@ -235,7 +313,11 @@ function validateEvents(events: EventCard[], complaints: ComplaintLog[], resourc
       });
     }
 
-    for (const required of event.relatedResources ?? []) {
+    const requiredResources = [...new Set([
+      ...(event.relatedResources ?? []),
+      ...(event.placementHints ?? []).map((hint) => hint.resourceType)
+    ])];
+    for (const required of requiredResources) {
       if (!resourcesByType.has(required)) {
         warnings.push({
           ruleId: "event-resource-missing",

@@ -25,7 +25,7 @@ export type SessionCommand =
   | CommandBase<"MOVE_RESOURCE", { id: string; spaceId: string; x?: number; y?: number }>
   | CommandBase<"ADD_GYM_ZONE", { zone: CustomGymZone }>
   | CommandBase<"DELETE_GYM_ZONE", { id: string }>
-  | CommandBase<"MOVE_GYM_ITEM", { kind: "zone" | "resource" | "placement"; id: string; x: number; y: number }>
+  | CommandBase<"MOVE_GYM_ITEM", { kind: "zone" | "resource" | "placement"; id: string; x: number; y: number; zoneId?: string }>
   | CommandBase<"REMOVE_PLACEMENT", { id: string }>
   | CommandBase<"REMOVE_RESOURCE", { id: string }>
   | CommandBase<"ADD_COMPLAINT", { complaint: ComplaintLog }>
@@ -127,7 +127,16 @@ export function applySessionCommand(session: TrainingSession, command: SessionCo
     case "ADD_RESOURCE": {
       const resource = command.payload.resource;
       if (session.resources.some((item) => item.id === resource.id)) return session;
-      return withLog({ ...session, resources: [...session.resources, resource] }, command, actor, "ADD_RESOURCE", `${resource.resourceType} 자원을 배치했습니다.`, resource);
+      const complaints = resource.sourceEventDeckNo
+        ? session.complaints.map((complaint) => complaint.eventDeckNo === resource.sourceEventDeckNo
+          ? {
+              ...complaint,
+              relatedSpaceId: resource.spaceId,
+              relatedResourceIds: [...new Set([...(complaint.relatedResourceIds ?? []), resource.id])]
+            }
+          : complaint)
+        : session.complaints;
+      return withLog({ ...session, resources: [...session.resources, resource], complaints }, command, actor, "ADD_RESOURCE", `${resource.resourceType} 자원을 배치했습니다.`, resource);
     }
     case "MOVE_RESOURCE": {
       const resource = session.resources.find((item) => item.id === command.payload.id);
@@ -143,14 +152,31 @@ export function applySessionCommand(session: TrainingSession, command: SessionCo
     case "DELETE_GYM_ZONE": {
       const zone = session.customGymZones.find((item) => item.id === command.payload.id);
       if (!zone) return session;
-      return withLog({ ...session, customGymZones: session.customGymZones.filter((item) => item.id !== zone.id) }, command, actor, "REMOVE_CARD", `${zone.label}을 삭제했습니다.`, zone);
+      const removedPlacements = session.placements.filter((placement) => placement.zoneId === zone.id);
+      const removedHouseholds = new Set(removedPlacements.filter((placement) => placement.targetType === "household").map((placement) => placement.targetId));
+      const households = session.households.map((household) => removedHouseholds.has(String(household.householdNo)) ? { ...household, placedSpaceId: undefined } : household);
+      return withLog({
+        ...session,
+        customGymZones: session.customGymZones.filter((item) => item.id !== zone.id),
+        placements: session.placements.filter((placement) => placement.zoneId !== zone.id),
+        households
+      }, command, actor, "REMOVE_CARD", `${zone.label}과 연결된 배치를 삭제했습니다.`, { zone, removedPlacements });
     }
     case "MOVE_GYM_ITEM": {
       const { kind, id, x, y } = command.payload;
       if (kind === "zone") {
         const zone = session.customGymZones.find((item) => item.id === id);
         if (!zone) return session;
-        return withLog({ ...session, customGymZones: session.customGymZones.map((item) => item.id === id ? { ...item, x, y } : item) }, command, actor, "MOVE_CARD", `${zone.label} 위치를 이동했습니다.`);
+        const dx = x - zone.x;
+        const dy = y - zone.y;
+        const placements = session.placements.map((item) => item.zoneId === id
+          ? { ...item, x: item.x == null ? item.x : Math.max(0, Math.min(100, item.x + dx)), y: item.y == null ? item.y : Math.max(0, Math.min(100, item.y + dy)) }
+          : item);
+        return withLog({
+          ...session,
+          customGymZones: session.customGymZones.map((item) => item.id === id ? { ...item, x, y } : item),
+          placements
+        }, command, actor, "MOVE_CARD", `${zone.label}과 연결된 세대 위치를 이동했습니다.`);
       }
       if (kind === "resource") {
         const resource = session.resources.find((item) => item.id === id);
@@ -159,7 +185,7 @@ export function applySessionCommand(session: TrainingSession, command: SessionCo
       }
       const placement = session.placements.find((item) => item.id === id);
       if (!placement) return session;
-      return withLog({ ...session, placements: session.placements.map((item) => item.id === id ? { ...item, x, y } : item) }, command, actor, "MOVE_CARD", `${placement.targetType === "household" ? `${placement.targetId}세대` : `카드 ${placement.targetId}`} 위치를 세부 조정했습니다.`);
+      return withLog({ ...session, placements: session.placements.map((item) => item.id === id ? { ...item, x, y, zoneId: command.payload.zoneId ?? item.zoneId } : item) }, command, actor, "MOVE_CARD", `${placement.targetType === "household" ? `${placement.targetId}세대` : `카드 ${placement.targetId}`} 위치를 세부 조정했습니다.`);
     }
     case "REMOVE_PLACEMENT": {
       const placement = session.placements.find((item) => item.id === command.payload.id);

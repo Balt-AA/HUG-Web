@@ -108,3 +108,10 @@ test("체육관 배치구역은 인원당 2.6제곱미터로 계산된다", () =
   assert.equal(zone.areaM2, 13);
   assert.ok(zone.w > 0 && zone.h > 0);
 });
+
+test("체육관 50명 배치구역도 2.6제곱미터 기준으로 생성된다", () => {
+  const zone = createCapacityZone(50, { x: 50, y: 50 });
+  assert.equal(zone.capacity, 50);
+  assert.equal(zone.areaM2, 130);
+  assert.ok(zone.w > 35 && zone.h > 35);
+});

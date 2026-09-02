@@ -1,6 +1,17 @@
-import type { EventCard } from "@/domain/types";
+import { MapPin } from "lucide-react";
+import type { EventCard, ResourceType } from "@/domain/types";
 
-export function EventCardView({ card, onCreateLedger, ledgerStarted }: { card: EventCard; onCreateLedger?: () => void; ledgerStarted?: boolean }) {
+export function EventCardView({
+  card,
+  onCreateLedger,
+  ledgerStarted,
+  onBeginPlacement
+}: {
+  card: EventCard;
+  onCreateLedger?: () => void;
+  ledgerStarted?: boolean;
+  onBeginPlacement?: (resourceType: ResourceType, eventDeckNo: number, preferredWorkspace?: "school" | "gym" | "outdoor") => void;
+}) {
   const placementRequired = card.actionMode === "placement";
   return (
     <article className={`rounded-md border p-3 shadow-sm ${placementRequired ? "border-emerald-300 bg-emerald-100" : "border-slate-300 bg-white"}`}>
@@ -26,6 +37,23 @@ export function EventCardView({ card, onCreateLedger, ledgerStarted }: { card: E
             <span key={resource} className="rounded bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-700">
               {resource}
             </span>
+          ))}
+        </div>
+      ) : null}
+      {placementRequired && card.placementHints?.length ? (
+        <div className="mt-3 space-y-2 border-t border-emerald-300 pt-3">
+          <p className="text-[11px] font-bold text-emerald-900">권장 배치 후보</p>
+          {card.placementHints.map((hint) => (
+            <div key={hint.resourceType} className="rounded border border-emerald-200 bg-white/80 p-2 text-[11px] leading-4 text-slate-700">
+              <p className="font-bold text-slate-900">{hint.resourceType}</p>
+              <p className="mt-1">{hint.candidateLabels.join(" · ")}</p>
+              <p className="mt-1 text-slate-500">{hint.guidance}</p>
+              {onBeginPlacement ? (
+                <button type="button" onClick={() => onBeginPlacement(hint.resourceType, card.deckNo, hint.preferredWorkspace)} className="mt-2 inline-flex items-center gap-1 rounded bg-emerald-700 px-2 py-1.5 text-[11px] font-bold text-white">
+                  <MapPin size={12} /> 배치하기
+                </button>
+              ) : null}
+            </div>
           ))}
         </div>
       ) : null}

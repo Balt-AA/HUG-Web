@@ -1,9 +1,9 @@
 "use client";
 
-import { ChevronRight, Layers } from "lucide-react";
+import { ChevronRight, Hash, Layers } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { getCurrentCard, nextCard } from "@/domain/deck";
-import type { DeckCard } from "@/domain/types";
+import type { DeckCard, ResourceType, TrainingSettings } from "@/domain/types";
 import { EvacueeCardView } from "./EvacueeCardView";
 import { EventCardView } from "./EventCardView";
 
@@ -17,26 +17,32 @@ export function CardDeckPanel({
   canRegister,
   canCreateComplaint,
   onDraw,
+  onDrawNumber,
   onDrawEvent,
   onRegister,
-  onCreateComplaint
+  onCreateComplaint,
+  onBeginEventPlacement
 }: {
   deck: DeckCard[];
   revealedDeckNos: number[];
   registeredDeckNos: number[];
   complaintDeckNos: number[];
-  deckMode: "integrated" | "evacuees-first" | "manual-events";
+  deckMode: TrainingSettings["deckMode"];
   canDraw: boolean;
   canRegister: boolean;
   canCreateComplaint: boolean;
   onDraw: () => void;
+  onDrawNumber: (deckNo: number) => Promise<boolean>;
   onDrawEvent: () => void;
   onRegister: (deckNo: number) => void;
   onCreateComplaint: (deckNo: number) => void;
+  onBeginEventPlacement: (resourceType: ResourceType, eventDeckNo: number, preferredWorkspace?: "school" | "gym" | "outdoor") => void;
 }) {
   const latest = getCurrentCard(deck, revealedDeckNos);
   const [cardTab, setCardTab] = useState<"evacuee" | "event">("evacuee");
   const [selectedDeckNo, setSelectedDeckNo] = useState<number>();
+  const [requestedDeckNo, setRequestedDeckNo] = useState("");
+  const [drawMessage, setDrawMessage] = useState<{ tone: "error" | "success" | "pending"; text: string }>();
   useEffect(() => {
     if (latest) {
       setCardTab(latest.type);
@@ -56,6 +62,26 @@ export function CardDeckPanel({
   const previous = tabCards.filter((card) => card.deckNo !== current?.deckNo);
   const evacueeCount = revealedCards.filter((card) => card.type === "evacuee").length;
   const eventCount = revealedCards.filter((card) => card.type === "event").length;
+
+  async function drawRequestedCard() {
+    const deckNo = Number(requestedDeckNo);
+    const card = deck.find((item) => item.deckNo === deckNo);
+    if (!Number.isInteger(deckNo) || !card) {
+      setDrawMessage({ tone: "error", text: "해당 번호의 카드를 찾을 수 없습니다." });
+      return;
+    }
+    const typeLabel = card.type === "evacuee" ? "이재민" : "이벤트";
+    if (revealedDeckNos.includes(deckNo)) {
+      setDrawMessage({ tone: "error", text: `${typeLabel} 카드 #${deckNo}는 이미 공개되었습니다.` });
+      return;
+    }
+    setDrawMessage({ tone: "pending", text: `${typeLabel} 카드 #${deckNo} 공개 중` });
+    const saved = await onDrawNumber(deckNo);
+    setDrawMessage(saved
+      ? { tone: "success", text: `${typeLabel} 카드 #${deckNo}를 공개했습니다.` }
+      : { tone: "error", text: `${typeLabel} 카드 #${deckNo}를 공개하지 못했습니다.` });
+    if (saved) setRequestedDeckNo("");
+  }
 
   return (
     <aside className="flex min-h-0 flex-col rounded-md border border-slate-200 bg-white shadow-panel">
@@ -78,7 +104,17 @@ export function CardDeckPanel({
             이벤트 카드 수동 공개 <ChevronRight size={15} />
           </button>
         ) : null}
-        {upcoming ? <p className="mt-2 text-[11px] text-slate-500">다음 deckNo: {upcoming.deckNo}</p> : <p className="mt-2 text-[11px] text-slate-500">모든 카드가 공개되었습니다.</p>}
+        {canDraw ? (
+          <div className="mt-3 border-t border-slate-200 pt-3">
+            <label className="text-[11px] font-bold text-slate-600" htmlFor="requested-deck-no">카드 번호 지정 공개</label>
+            <div className="mt-1 flex gap-1">
+              <input id="requested-deck-no" type="number" min={1} max={249} value={requestedDeckNo} onChange={(event) => { setRequestedDeckNo(event.target.value); setDrawMessage(undefined); }} onKeyDown={(event) => { if (event.key === "Enter") void drawRequestedCard(); }} className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1.5 text-[12px]" placeholder="예: 85" />
+              <button type="button" onClick={() => void drawRequestedCard()} disabled={!requestedDeckNo || drawMessage?.tone === "pending"} title="입력한 카드 번호 공개" className="inline-flex items-center gap-1 rounded bg-slate-700 px-2 py-1.5 text-[11px] font-bold text-white disabled:bg-slate-300"><Hash size={12} /> 공개</button>
+            </div>
+            {drawMessage ? <p className={`mt-1 text-[10px] leading-4 ${drawMessage.tone === "error" ? "text-red-700" : drawMessage.tone === "success" ? "text-emerald-700" : "text-slate-500"}`}>{drawMessage.text}</p> : null}
+          </div>
+        ) : null}
+        {upcoming ? <p className="mt-2 text-[11px] text-slate-500">{deckMode === "shuffled-households" ? "세대 묶음 무작위 순서가 준비되었습니다." : `다음 deckNo: ${upcoming.deckNo}`}</p> : <p className="mt-2 text-[11px] text-slate-500">모든 카드가 공개되었습니다.</p>}
       </div>
       <div className="grid grid-cols-2 border-b border-slate-200 p-2">
         <button onClick={() => setCardTab("evacuee")} className={`rounded px-2 py-2 text-[12px] font-bold ${cardTab === "evacuee" ? "bg-rose-100 text-rose-900" : "text-slate-500"}`}>세대카드 {evacueeCount}</button>
@@ -102,7 +138,7 @@ export function CardDeckPanel({
               registered={registeredDeckNos.includes(current.deckNo)}
             />
           ) : (
-            <EventCardView card={current} onCreateLedger={canCreateComplaint ? () => onCreateComplaint(current.deckNo) : undefined} ledgerStarted={complaintDeckNos.includes(current.deckNo)} />
+            <EventCardView card={current} onCreateLedger={canCreateComplaint ? () => onCreateComplaint(current.deckNo) : undefined} ledgerStarted={complaintDeckNos.includes(current.deckNo)} onBeginPlacement={canCreateComplaint ? onBeginEventPlacement : undefined} />
           )
         ) : (
           <div className="rounded-md border border-dashed border-slate-300 p-4 text-[13px] leading-5 text-slate-500">

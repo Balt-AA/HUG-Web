@@ -1,9 +1,11 @@
 import { createServer } from "node:http";
+import { loadEnvConfig } from "@next/env";
 import next from "next";
 import { attachRealtimeServer } from "./src/server/realtime";
 import { ensureDatabase } from "./src/server/db";
 
 const dev = process.env.NODE_ENV !== "production";
+loadEnvConfig(process.cwd(), dev);
 const hostname = process.env.WEBHUG_HOST || "127.0.0.1";
 const port = Number(process.env.PORT || 3000);
 

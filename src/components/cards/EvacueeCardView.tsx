@@ -29,20 +29,14 @@ export function EvacueeCardView({
       <div className="mb-2 flex items-start justify-between gap-3">
         <div>
           <p className="text-[11px] font-bold text-slate-700">이재민 카드 #{card.deckNo}</p>
-          <h3 className="mt-1 text-[18px] font-bold leading-6">{card.personLabel}</h3>
         </div>
         <span className="rounded border border-black/10 bg-white/70 px-2 py-1 text-[11px] text-slate-700">{card.householdNo}세대 · {style.label}</span>
       </div>
-      <dl className="grid grid-cols-2 gap-2 text-[12px]">
-        <div>
-          <dt className="text-slate-500">연령/성별</dt>
-          <dd className="font-semibold">{card.age ?? "미상"}세 · {card.sex ?? "미상"}</dd>
-        </div>
-        <div>
-          <dt className="text-slate-500">관계</dt>
-          <dd className="font-semibold">{card.relationshipText}</dd>
-        </div>
-      </dl>
+      <section className="rounded-md border-2 border-red-700 bg-white px-3 py-2 shadow-sm">
+        <p className="text-[10px] font-black text-red-800">주인공</p>
+        <h3 className="mt-0.5 text-[19px] font-black leading-6 text-slate-950">{card.personLabel}</h3>
+        <p className="mt-1 text-[12px] font-bold text-slate-700">{card.age ?? "연령 미상"}{card.age != null ? "세" : ""} · {card.sex ?? "성별 미상"} · {card.relationshipText}</p>
+      </section>
       <p className="mt-3 rounded bg-white/70 p-2 text-[12px] leading-5 text-slate-700">{card.householdText}</p>
       {card.specialNotes ? <p className="mt-2 text-[12px] leading-5 text-amber-800">{card.specialNotes}</p> : null}
       {card.vulnerabilityTags.length ? (

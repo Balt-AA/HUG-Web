@@ -62,7 +62,16 @@ export interface EventCard {
   suggestedLedgerText?: string;
   relatedResources?: string[];
   actionMode: EventActionMode;
+  placementHints?: EventPlacementHint[];
   rawText: string;
+}
+
+export interface EventPlacementHint {
+  resourceType: ResourceType;
+  candidateSpaceIds: string[];
+  candidateLabels: string[];
+  guidance: string;
+  preferredWorkspace?: "school" | "gym" | "outdoor";
 }
 
 export type DeckCard = EvacueePersonCard | EventCard;
@@ -115,6 +124,7 @@ export interface Placement {
   spaceId: string;
   x?: number;
   y?: number;
+  zoneId?: string;
   createdAt: string;
   note?: string;
 }
@@ -185,7 +195,7 @@ export interface TrainingSettings {
   detailedRoles: DetailedRole[];
   mode: "기본" | "평가" | "자유연습";
   areaStandard: "initial" | "recovery";
-  deckMode: "integrated" | "evacuees-first" | "manual-events";
+  deckMode: "shuffled-households" | "integrated" | "evacuees-first" | "manual-events";
   durationMinutes: number;
   startedAt: string;
 }
@@ -215,7 +225,13 @@ export type ResourceType =
   | "불편접수처"
   | "구호차량 주차장"
   | "구호물자 보관장소"
-  | "쓰레기 분리수거장";
+  | "쓰레기 분리수거장"
+  | "자원봉사자 주차구역"
+  | "언론 주차구역"
+  | "물자 하역구역"
+  | "임시화장실 설치구역"
+  | "급수차량 대기구역"
+  | "소동물 보호구역(토끼장·새장)";
 
 export interface ResourcePlacement {
   id: string;
@@ -223,6 +239,9 @@ export interface ResourcePlacement {
   spaceId: string;
   x?: number;
   y?: number;
+  w?: number;
+  h?: number;
+  sourceEventDeckNo?: number;
   createdAt: string;
 }
 

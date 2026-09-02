@@ -84,3 +84,26 @@ test("동일한 명령이 재전송되어도 항목과 로그가 중복되지 �
   assert.equal(twice.resources.length, 1);
   assert.equal(twice.decisionLogs.length, 1);
 });
+
+test("이벤트 안내로 배치한 자원은 해당 불편 대장 행에 한 번에 연결된다", () => {
+  const session = baseSession();
+  session.complaints = [{ id: "complaint-8", eventDeckNo: 8, receivedAt: at, content: "접수대 요청", result: "", status: "접수", relatedResourceIds: [] }];
+  const add = command<Extract<SessionCommand, { type: "ADD_RESOURCE" }>>({
+    id: "event-resource-command",
+    type: "ADD_RESOURCE",
+    payload: { resource: { id: "resource-event-8", resourceType: "접수대", sourceEventDeckNo: 8, spaceId: "gym-main", x: 10, y: 90, createdAt: at } }
+  });
+  const next = applySessionCommand(session, add, "A");
+  assert.deepEqual(next.complaints[0].relatedResourceIds, ["resource-event-8"]);
+  assert.equal(next.complaints[0].relatedSpaceId, "gym-main");
+});
+
+test("체육관 수용구역을 이동하면 연결된 세대 배치도 함께 이동한다", () => {
+  const session = baseSession();
+  session.customGymZones = [{ id: "zone-1", kind: "placement", label: "2명 배치구역", capacity: 2, areaM2: 5.2, x: 10, y: 20, w: 10, h: 10 }];
+  session.placements = [{ id: "placement-1", targetType: "household", targetId: "1", spaceId: "gym-main", zoneId: "zone-1", x: 15, y: 25, createdAt: at }];
+  const move = command<Extract<SessionCommand, { type: "MOVE_GYM_ITEM" }>>({ id: "move-zone", type: "MOVE_GYM_ITEM", payload: { kind: "zone", id: "zone-1", x: 20, y: 30 } });
+  const next = applySessionCommand(session, move, "A");
+  assert.equal(next.placements[0].x, 25);
+  assert.equal(next.placements[0].y, 35);
+});

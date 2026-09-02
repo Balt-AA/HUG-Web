@@ -1,7 +1,7 @@
 "use client";
 
 import { Brain, Boxes, Building2, ClipboardList, FilePenLine, LandPlot, LogOut, Save, Send, SquareCheckBig, Warehouse, Wifi } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
 import { AuthGate } from "@/components/auth/AuthGate";
@@ -14,7 +14,8 @@ import { EvacueeLedger } from "@/components/ledger/EvacueeLedger";
 import { ComplaintLedger } from "@/components/ledger/ComplaintLedger";
 import { RuleWarnings } from "@/components/feedback/RuleWarnings";
 import { ScorePanel } from "@/components/feedback/ScorePanel";
-import { buildDeck, nextCard } from "@/domain/deck";
+import { buildDeck, nextCard, restoreDeckOrder } from "@/domain/deck";
+import { getResourceFootprint } from "@/domain/resources";
 import { validateSession } from "@/domain/ruleEngine";
 import { scoreSession } from "@/domain/scoring";
 import { applySessionCommand, type SessionCommand } from "@/domain/sessionCommands";
@@ -26,6 +27,7 @@ import { clearSession, loadSession, saveSession } from "@/lib/storage";
 import { createSharedSession, fetchSharedSession, sendSessionCommand, subscribeSharedSession, usesPollingSync } from "@/lib/sharedSession";
 import { useAuth } from "@/providers/AuthProvider";
 import { roleLabel, type UserProfile } from "@/domain/auth";
+import { addDefaultEventPlacementHintsToAll } from "@/data/eventPlacementHints";
 import type {
   ComplaintLog,
   CustomGymZone,
@@ -68,10 +70,11 @@ function normalizeSession(stored: TrainingSession, seed: SeedData): TrainingSess
     휴게실: "공용 휴게실", 쓰레기장: "쓰레기 분리수거장", 임시전화: "공용 전화기", 임시우편소: "우편소", 메일박스: "우편소"
   };
   const settings = { ...stored.settings, detailedRoles: stored.settings.detailedRoles ?? [] };
+  const deck = restoreDeckOrder(stored.deck, seed.evacuees, seed.events, settings.deckMode);
   return {
     ...stored,
     settings,
-    deck: buildDeck(seed.evacuees, seed.events, settings.deckMode),
+    deck,
     revealedDeckNos: stored.revealedDeckNos.filter((deckNo) => validDeckNos.has(deckNo)),
     registeredDeckNos: stored.registeredDeckNos.filter((deckNo) => seed.evacuees.some((card) => card.deckNo === deckNo)),
     households: seed.households.map((household) => ({ ...household, ...stored.households.find((item) => item.householdNo === household.householdNo), memberDeckNos: household.memberDeckNos, memberCount: household.memberCount })),
@@ -101,7 +104,14 @@ function TrainingWorkspace() {
   const [syncStatus, setSyncStatus] = useState<"syncing" | "synced" | "error">("syncing");
   const [joinError, setJoinError] = useState("");
   const [participants, setParticipants] = useState<UserProfile[]>([]);
+  const [focusRegistrationId, setFocusRegistrationId] = useState<string>();
+  const [focusComplaintId, setFocusComplaintId] = useState<string>();
+  const [selectedHouseholdId, setSelectedHouseholdId] = useState<string>();
+  const [pendingResource, setPendingResource] = useState<{ resourceType: ResourceType; sourceEventDeckNo?: number }>();
   const pendingCommands = useRef(new Set<string>());
+  const nonOptimisticCommands = useRef(new Set<string>());
+  const clearRegistrationFocus = useCallback(() => setFocusRegistrationId(undefined), []);
+  const clearComplaintFocus = useCallback(() => setFocusComplaintId(undefined), []);
 
   useEffect(() => {
     async function loadSeed() {
@@ -111,7 +121,7 @@ function TrainingWorkspace() {
         fetch("/seed/households.json").then((response) => response.json()),
         fetch("/seed/mapSpaces.json").then((response) => response.json())
       ]) as [EventCard[], EvacueePersonCard[], Household[], MapSpace[]];
-      const nextSeed = { events, evacuees, households, mapSpaces };
+      const nextSeed = { events: addDefaultEventPlacementHintsToAll(events), evacuees, households, mapSpaces };
       setSeed(nextSeed);
       const requestedCode = new URLSearchParams(window.location.search).get("code")?.trim().toUpperCase();
       if (requestedCode) {
@@ -160,6 +170,9 @@ function TrainingWorkspace() {
     return subscribeSharedSession(code, {
       onEvent: (event) => {
         if (pendingCommands.current.delete(event.command.id)) {
+          if (nonOptimisticCommands.current.delete(event.command.id)) {
+            setSession((current) => current ? applySessionCommand(current, event.command, event.actor) : current);
+          }
           setSyncStatus("synced");
           return;
         }
@@ -194,19 +207,24 @@ function TrainingWorkspace() {
     return { id: createId("command"), at: new Date().toISOString(), type, payload } as SessionCommand;
   }
 
-  async function dispatchCommand(command: SessionCommand) {
+  async function dispatchCommand(command: SessionCommand, options?: { optimistic?: boolean }) {
     const code = session?.settings.sharedCode;
     if (!session || !profile || !code) return false;
+    const optimistic = options?.optimistic !== false;
     pendingCommands.current.add(command.id);
-    setSession((current) => current ? applySessionCommand(current, command, profile.displayName) : current);
+    if (!optimistic) nonOptimisticCommands.current.add(command.id);
+    else setSession((current) => current ? applySessionCommand(current, command, profile.displayName) : current);
     setSyncStatus("syncing");
     try {
       await sendSessionCommand(code, command);
-      pendingCommands.current.delete(command.id);
+      if (nonOptimisticCommands.current.delete(command.id)) {
+        setSession((current) => current ? applySessionCommand(current, command, profile.displayName) : current);
+      }
       setSyncStatus("synced");
       return true;
     } catch (reason) {
       pendingCommands.current.delete(command.id);
+      nonOptimisticCommands.current.delete(command.id);
       setSyncStatus("error");
       setJoinError(reason instanceof Error ? reason.message : "훈련 변경을 저장하지 못했습니다.");
       try {
@@ -285,9 +303,12 @@ function TrainingWorkspace() {
   function resetTraining() {
     clearSession();
     pendingCommands.current.clear();
+    nonOptimisticCommands.current.clear();
     setSession(undefined);
     setCoach(undefined);
     setParticipants([]);
+    setSelectedHouseholdId(undefined);
+    setPendingResource(undefined);
     router.replace("/training");
   }
 
@@ -307,6 +328,11 @@ function TrainingWorkspace() {
     void dispatchCommand(newCommand("DRAW_CARD", { deckNo: card.deckNo }));
   }
 
+  async function drawCardByNumber(deckNo: number) {
+    if (!session || session.revealedDeckNos.includes(deckNo) || !session.deck.some((card) => card.deckNo === deckNo)) return false;
+    return dispatchCommand(newCommand("DRAW_CARD", { deckNo }));
+  }
+
   function registerEvacuee(deckNo: number) {
     if (!session || session.registrations.some((entry) => entry.deckNo === deckNo)) return;
     const card = session.evacueeCards.find((item) => item.deckNo === deckNo);
@@ -323,6 +349,8 @@ function TrainingWorkspace() {
       specialNotes: "",
       createdAt: new Date().toISOString()
     };
+    setWorkspaceTab("evacuees");
+    setFocusRegistrationId(registration.id);
     void dispatchCommand(newCommand("ADD_REGISTRATION", { registration }));
   }
 
@@ -330,23 +358,25 @@ function TrainingWorkspace() {
     const registration: EvacueeRegistrationEntry = {
       id: createId("registration"), personLabel: "", contact: "", address: "", evacuationReason: "", assignee: "", specialNotes: "", createdAt: new Date().toISOString()
     };
+    setFocusRegistrationId(registration.id);
     void dispatchCommand(newCommand("ADD_REGISTRATION", { registration }));
   }
 
   function updateRegistration(id: string, patch: Partial<EvacueeRegistrationEntry>) {
-    void dispatchCommand(newCommand("UPDATE_REGISTRATION", { id, patch }));
+    return dispatchCommand(newCommand("UPDATE_REGISTRATION", { id, patch }), { optimistic: false });
   }
 
   function deleteRegistration(id: string) {
     void dispatchCommand(newCommand("DELETE_REGISTRATION", { id }));
   }
 
-  function placeTarget(targetType: "person" | "household" | "resource", targetId: string, spaceId: string, position?: { x: number; y: number }) {
+  function placeTarget(targetType: "person" | "household" | "resource", targetId: string, spaceId: string, position?: { x: number; y: number; zoneId?: string }) {
     if (!session) return;
     if (targetType === "resource") {
       if (targetId.startsWith("new:")) {
         const resourceType = targetId.slice(4) as ResourceType;
-        const resource: ResourcePlacement = { id: createId("resource"), resourceType, spaceId, x: position?.x, y: position?.y, createdAt: new Date().toISOString() };
+        const footprint = getResourceFootprint(resourceType);
+        const resource: ResourcePlacement = { id: createId("resource"), resourceType, spaceId, x: position?.x, y: position?.y, ...footprint, createdAt: new Date().toISOString() };
         void dispatchCommand(newCommand("ADD_RESOURCE", { resource }));
       } else {
         void dispatchCommand(newCommand("MOVE_RESOURCE", { id: targetId, spaceId, x: position?.x, y: position?.y }));
@@ -354,15 +384,43 @@ function TrainingWorkspace() {
       return;
     }
     const placement = {
-      id: createId("placement"), targetType, targetId, spaceId, x: position?.x, y: position?.y, createdAt: new Date().toISOString()
+      id: createId("placement"), targetType, targetId, spaceId, x: position?.x, y: position?.y, zoneId: position?.zoneId, createdAt: new Date().toISOString()
     };
     void dispatchCommand(newCommand("UPSERT_PLACEMENT", { placement }));
+    if (targetType === "household") setSelectedHouseholdId(undefined);
   }
 
-  function addResource(resourceType: ResourcePlacement["resourceType"], spaceId: string) {
-    if (!session) return;
-    const resource: ResourcePlacement = { id: createId("resource"), resourceType, spaceId, createdAt: new Date().toISOString() };
+  function selectHousehold(householdId?: string) {
+    setSelectedHouseholdId(householdId);
+    if (householdId) setPendingResource(undefined);
+  }
+
+  function selectResource(resourceType?: ResourceType) {
+    setPendingResource(resourceType ? { resourceType } : undefined);
+    if (resourceType) setSelectedHouseholdId(undefined);
+  }
+
+  function beginEventPlacement(resourceType: ResourceType, eventDeckNo: number, preferredWorkspace?: "school" | "gym" | "outdoor") {
+    setPendingResource({ resourceType, sourceEventDeckNo: eventDeckNo });
+    setSelectedHouseholdId(undefined);
+    if (preferredWorkspace) setWorkspaceTab(preferredWorkspace);
+  }
+
+  function placePendingResource(spaceId: string, position?: { x: number; y: number }) {
+    if (!pendingResource) return;
+    const footprint = getResourceFootprint(pendingResource.resourceType);
+    const resource: ResourcePlacement = {
+      id: createId("resource"),
+      resourceType: pendingResource.resourceType,
+      sourceEventDeckNo: pendingResource.sourceEventDeckNo,
+      spaceId,
+      x: position?.x,
+      y: position?.y,
+      ...footprint,
+      createdAt: new Date().toISOString()
+    };
     void dispatchCommand(newCommand("ADD_RESOURCE", { resource }));
+    setPendingResource(undefined);
   }
 
   function addGymZone(zone: Omit<CustomGymZone, "id">) {
@@ -373,7 +431,7 @@ function TrainingWorkspace() {
     void dispatchCommand(newCommand("DELETE_GYM_ZONE", { id }));
   }
 
-  function moveGymItem(kind: "zone" | "resource" | "placement", id: string, position: { x: number; y: number }) {
+  function moveGymItem(kind: "zone" | "resource" | "placement", id: string, position: { x: number; y: number; zoneId?: string }) {
     void dispatchCommand(newCommand("MOVE_GYM_ITEM", { kind, id, ...position }));
   }
 
@@ -386,13 +444,15 @@ function TrainingWorkspace() {
   }
 
   function updateComplaint(id: string, patch: Partial<ComplaintLog>) {
-    void dispatchCommand(newCommand("UPDATE_COMPLAINT", { id, patch }));
+    return dispatchCommand(newCommand("UPDATE_COMPLAINT", { id, patch }), { optimistic: false });
   }
 
   function addComplaint(eventDeckNo?: number) {
     const complaint: ComplaintLog = {
       id: createId("complaint"), eventDeckNo, receivedAt: new Date().toISOString(), content: "", assignee: "", result: "", status: "접수", relatedResourceIds: []
     };
+    setWorkspaceTab("complaints");
+    setFocusComplaintId(complaint.id);
     void dispatchCommand(newCommand("ADD_COMPLAINT", { complaint }));
   }
 
@@ -458,7 +518,7 @@ function TrainingWorkspace() {
       }
     >
       <div className="grid min-h-[calc(100vh-64px)] grid-cols-1 gap-3 p-3 xl:h-[calc(100vh-64px)] xl:grid-cols-[280px_minmax(0,1fr)_330px]">
-        <CardDeckPanel deck={session.deck} revealedDeckNos={session.revealedDeckNos} registeredDeckNos={session.registeredDeckNos} complaintDeckNos={session.complaints.flatMap((log) => log.eventDeckNo ? [log.eventDeckNo] : [])} deckMode={session.settings.deckMode} canDraw={profile?.role !== "trainee"} canRegister={hasPlacementRole} canCreateComplaint={hasEventRole} onDraw={drawCard} onDrawEvent={drawManualEvent} onRegister={registerEvacuee} onCreateComplaint={(deckNo) => addComplaint(deckNo)} />
+        <CardDeckPanel deck={session.deck} revealedDeckNos={session.revealedDeckNos} registeredDeckNos={session.registeredDeckNos} complaintDeckNos={session.complaints.flatMap((log) => log.eventDeckNo ? [log.eventDeckNo] : [])} deckMode={session.settings.deckMode} canDraw={profile?.role !== "trainee"} canRegister={hasPlacementRole} canCreateComplaint={hasEventRole} onDraw={drawCard} onDrawNumber={drawCardByNumber} onDrawEvent={drawManualEvent} onRegister={registerEvacuee} onCreateComplaint={(deckNo) => addComplaint(deckNo)} onBeginEventPlacement={beginEventPlacement} />
         <main className="flex min-h-0 flex-col gap-2">
           <div className="grid grid-cols-2 gap-1 border border-slate-200 bg-white p-1 shadow-panel sm:grid-cols-3 xl:grid-cols-6">
             {availableWorkspaceTabs.map(([id, label, Icon]) => (
@@ -468,14 +528,12 @@ function TrainingWorkspace() {
           <div className="min-h-0 flex-1">
             {workspaceTab === "overall" ? <Overall3DMap mapSpaces={session.mapSpaces} placements={session.placements} households={session.households} evacuees={session.evacueeCards} resources={session.resources} gymZones={session.customGymZones} /> : null}
             {workspaceTab === "school" ? (
-              <TrainingMap mapSpaces={session.mapSpaces} placements={session.placements} households={session.households} evacuees={session.evacueeCards} resources={session.resources} areaStandard={session.settings.areaStandard} onPlace={placeTarget} onAddResource={addResource} onRemovePlacement={removePlacement} onRemoveResource={removeResource} />
+              <TrainingMap mapSpaces={session.mapSpaces} placements={session.placements} households={session.households} evacuees={session.evacueeCards} revealedDeckNos={session.revealedDeckNos} resources={session.resources} areaStandard={session.settings.areaStandard} selectedHouseholdId={selectedHouseholdId} canPlaceHouseholds={hasPlacementRole} pendingResource={pendingResource} onPlace={placeTarget} onSelectHousehold={selectHousehold} onSelectResource={selectResource} onPlacePendingResource={placePendingResource} onRemovePlacement={removePlacement} onRemoveResource={removeResource} />
             ) : null}
-            {workspaceTab === "gym" ? <GymPlanner placements={session.placements} households={session.households} resources={session.resources} zones={session.customGymZones} onPlace={placeTarget} onAddZone={addGymZone} onDeleteZone={deleteGymZone} onMoveItem={moveGymItem} onRemovePlacement={removePlacement} onRemoveResource={removeResource} /> : null}
-            {workspaceTab === "outdoor" ? <OutdoorPlanner mapSpaces={session.mapSpaces} placements={session.placements} households={session.households} evacuees={session.evacueeCards} resources={session.resources} onPlace={placeTarget} onRemovePlacement={removePlacement} onRemoveResource={removeResource} /> : null}
-            {workspaceTab === "evacuees" ? (
-              <section className="h-full min-h-[620px] overflow-hidden border border-slate-200 bg-white p-3 shadow-panel"><EvacueeLedger households={session.households} evacuees={session.evacueeCards} revealedDeckNos={session.revealedDeckNos} registrations={session.registrations} mapSpaces={session.mapSpaces} onAdd={addRegistration} onUpdate={updateRegistration} onDelete={deleteRegistration} /></section>
-            ) : null}
-            {workspaceTab === "complaints" ? <section className="h-full min-h-[620px] overflow-hidden border border-slate-200 bg-white p-3 shadow-panel"><ComplaintLedger complaints={session.complaints} mapSpaces={session.mapSpaces} onUpdate={updateComplaint} onAdd={() => addComplaint()} onDelete={deleteComplaint} /></section> : null}
+            {workspaceTab === "gym" ? <GymPlanner placements={session.placements} households={session.households} evacuees={session.evacueeCards} revealedDeckNos={session.revealedDeckNos} mapSpaces={session.mapSpaces} resources={session.resources} zones={session.customGymZones} selectedHouseholdId={selectedHouseholdId} canPlaceHouseholds={hasPlacementRole} pendingResource={pendingResource} onPlace={placeTarget} onSelectHousehold={selectHousehold} onSelectResource={selectResource} onPlacePendingResource={placePendingResource} onAddZone={addGymZone} onDeleteZone={deleteGymZone} onMoveItem={moveGymItem} onRemovePlacement={removePlacement} onRemoveResource={removeResource} /> : null}
+            {workspaceTab === "outdoor" ? <OutdoorPlanner mapSpaces={session.mapSpaces} placements={session.placements} households={session.households} evacuees={session.evacueeCards} revealedDeckNos={session.revealedDeckNos} resources={session.resources} selectedHouseholdId={selectedHouseholdId} canPlaceHouseholds={hasPlacementRole} pendingResource={pendingResource} onPlace={placeTarget} onSelectHousehold={selectHousehold} onSelectResource={selectResource} onPlacePendingResource={placePendingResource} onRemovePlacement={removePlacement} onRemoveResource={removeResource} /> : null}
+            <section className={`${workspaceTab === "evacuees" ? "h-full" : "hidden"} min-h-[620px] overflow-hidden border border-slate-200 bg-white p-3 shadow-panel`}><EvacueeLedger households={session.households} evacuees={session.evacueeCards} revealedDeckNos={session.revealedDeckNos} registrations={session.registrations} mapSpaces={session.mapSpaces} focusEntryId={focusRegistrationId} onFocusHandled={clearRegistrationFocus} onAdd={addRegistration} onUpdate={updateRegistration} onDelete={deleteRegistration} /></section>
+            <section className={`${workspaceTab === "complaints" ? "h-full" : "hidden"} min-h-[620px] overflow-hidden border border-slate-200 bg-white p-3 shadow-panel`}><ComplaintLedger complaints={session.complaints} events={session.events} revealedDeckNos={session.revealedDeckNos} mapSpaces={session.mapSpaces} focusEntryId={focusComplaintId} onFocusHandled={clearComplaintFocus} onUpdate={updateComplaint} onAdd={() => addComplaint()} onDelete={deleteComplaint} /></section>
           </div>
         </main>
         <aside className="flex min-h-0 flex-col rounded-md border border-slate-200 bg-white shadow-panel">
@@ -530,7 +588,7 @@ function StartForm({
 }) {
   const [teamName, setTeamName] = useState("1조");
   const [mode, setMode] = useState<TrainingSettings["mode"]>("기본");
-  const [deckMode, setDeckMode] = useState<TrainingSettings["deckMode"]>("integrated");
+  const [deckMode, setDeckMode] = useState<TrainingSettings["deckMode"]>("shuffled-households");
   const [durationMinutes, setDurationMinutes] = useState(90);
   const [sharedCode, setSharedCode] = useState(() => `HUG-${Math.random().toString(36).slice(2, 6).toUpperCase()}`);
   const [joinCode, setJoinCode] = useState("");
@@ -557,7 +615,7 @@ function StartForm({
             <Field label="강사명"><div className="border border-slate-200 bg-slate-50 p-2">{profile.displayName}</div></Field>
             <Field label="훈련 모드"><select className="w-full border border-slate-300 p-2" value={mode} onChange={(event) => setMode(event.target.value as TrainingSettings["mode"])}><option>기본</option><option>평가</option><option>자유연습</option></select></Field>
             <Field label="수용면적 기준"><div className="border border-slate-200 bg-slate-50 p-2">초기 2.6㎡</div></Field>
-            <Field label="카드 공개 방식"><select className="w-full border border-slate-300 p-2" value={deckMode} onChange={(event) => setDeckMode(event.target.value as TrainingSettings["deckMode"])}><option value="integrated">통합덱 순차</option><option value="evacuees-first">세대카드 우선</option><option value="manual-events">이벤트 수동</option></select></Field>
+            <Field label="카드 공개 방식"><select className="w-full border border-slate-300 p-2" value={deckMode} onChange={(event) => setDeckMode(event.target.value as TrainingSettings["deckMode"])}><option value="shuffled-households">세대 묶음 무작위</option><option value="integrated">통합덱 순차</option><option value="evacuees-first">세대카드 우선</option><option value="manual-events">이벤트 수동</option></select></Field>
             <Field label="제한시간"><input type="number" min={10} className="w-full border border-slate-300 p-2" value={durationMinutes} onChange={(event) => setDurationMinutes(Number(event.target.value))} /></Field>
           </div>
           <button onClick={() => onStart({ teamName, sharedCode: sharedCode.trim().toUpperCase(), actorName: profile.displayName, role: profile.role, detailedRoles: profile.detailedRoles, mode, areaStandard: "initial", deckMode, durationMinutes })} className="mt-6 inline-flex items-center gap-2 bg-tealops px-4 py-3 text-[14px] font-bold text-white"><Save size={16} /> 공유 세션 생성</button>

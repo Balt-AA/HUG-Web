@@ -1,7 +1,8 @@
 import { MapPinned } from "lucide-react";
 import { useMemo, useState } from "react";
 import { countPersonsInSpace, getSpaceCapacity } from "@/domain/ruleEngine";
-import type { EvacueePersonCard, Floor, Household, MapSpace as MapSpaceType, Placement, ResourcePlacement } from "@/domain/types";
+import type { EvacueePersonCard, Floor, Household, MapSpace as MapSpaceType, Placement, ResourcePlacement, ResourceType } from "@/domain/types";
+import { HouseholdPlacementQueue } from "./HouseholdPlacementQueue";
 import { MapSpace } from "./MapSpace";
 import { ResourcePalette } from "./ResourcePalette";
 
@@ -17,9 +18,15 @@ export function TrainingMap({
   households,
   evacuees,
   resources,
+  revealedDeckNos,
   areaStandard,
+  selectedHouseholdId,
+  canPlaceHouseholds,
+  pendingResource,
   onPlace,
-  onAddResource,
+  onSelectHousehold,
+  onSelectResource,
+  onPlacePendingResource,
   onRemovePlacement,
   onRemoveResource
 }: {
@@ -28,9 +35,15 @@ export function TrainingMap({
   households: Household[];
   evacuees: EvacueePersonCard[];
   resources: ResourcePlacement[];
+  revealedDeckNos: number[];
   areaStandard: "initial" | "recovery";
+  selectedHouseholdId?: string;
+  canPlaceHouseholds: boolean;
+  pendingResource?: { resourceType: ResourceType; sourceEventDeckNo?: number };
   onPlace: (targetType: "person" | "household" | "resource", targetId: string, spaceId: string) => void;
-  onAddResource: (resourceType: ResourcePlacement["resourceType"], spaceId: string) => void;
+  onSelectHousehold: (householdId?: string) => void;
+  onSelectResource: (resourceType?: ResourceType) => void;
+  onPlacePendingResource: (spaceId: string) => void;
   onRemovePlacement: (id: string) => void;
   onRemoveResource: (id: string) => void;
 }) {
@@ -101,12 +114,18 @@ export function TrainingMap({
                 areaStandard={areaStandard}
                 selected={selectedSpaceId === space.id}
                 onDropTarget={onPlace}
-                onSelect={() => setSelectedSpaceId(space.id)}
+                onSelect={() => {
+                  setSelectedSpaceId(space.id);
+                  if (selectedHouseholdId) onPlace("household", selectedHouseholdId, space.id);
+                  else if (pendingResource) onPlacePendingResource(space.id);
+                }}
               />
             ))}
           </div>
           <aside className="min-h-0 overflow-auto rounded-md border border-slate-200 bg-slate-50 p-3">
-            <h3 className="text-[13px] font-bold">선택 공간</h3>
+            <HouseholdPlacementQueue households={households} evacuees={evacuees} revealedDeckNos={revealedDeckNos} placements={placements} mapSpaces={mapSpaces} enabled={canPlaceHouseholds} selectedHouseholdId={selectedHouseholdId} onSelectHousehold={onSelectHousehold} />
+            {pendingResource ? <p className="my-3 rounded border border-teal-300 bg-teal-50 p-2 text-[10px] font-bold leading-4 text-teal-900">{pendingResource.resourceType} 배치 중 · 원하는 학교 공간을 클릭하세요.</p> : null}
+            <h3 className="mt-3 text-[13px] font-bold">선택 공간</h3>
             <div className="mt-2 space-y-3 text-[12px]">
               {selectedSpace ? (
                 <>
@@ -138,7 +157,7 @@ export function TrainingMap({
               <div className="border-t border-slate-200 pt-3">
                 <p className="mb-1 font-bold">자원 목록</p>
                 <p className="mb-2 text-[10px] leading-4 text-slate-500">아래 자원을 원하는 교실·보건실·사무공간으로 드래그하세요.</p>
-                <ResourcePalette />
+                <ResourcePalette selectedResourceType={pendingResource?.resourceType} onSelectResource={onSelectResource} />
               </div>
             </div>
           </aside>
